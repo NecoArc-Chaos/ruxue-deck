@@ -158,7 +158,7 @@ def slide_quote(prs, d, pal, ctx):
     s = dk.add_slide(prs)
     _bg(s, pal)
     raw = d["text"]
-    if "；" in raw and len(raw) > 12:
+    if "\n" not in raw and "；" in raw and len(raw) > 12:   # 已手动断行就别再插
         raw = raw.replace("；", "；\n", 1)
     text = "「" + raw + "」"
     box_w = CONTENT_W - 0.9
@@ -227,31 +227,42 @@ def slide_rows(prs, d, pal, ctx):
 
 
 def slide_hints(prs, d, pal, ctx):
-    """学习提示：把教材的「学习提示」拆成 3 条 —— 一句要点 + 一句怎么读。"""
+    """学习提示 / 要点三条。
+
+    item 写 `point` 是自己的概括；写 `quote` 则是教材原句（自动加「」），
+    引文用 26pt、注解用 24pt，一行一条读起来才不挤。
+    """
     s = dk.add_slide(prs)
     _bg(s, pal)
     _header(s, d["title"], pal, d.get("kicker", "教材 · 学习提示"))
     items = d["items"][:3]
-    label_w = 1.52
+    has_quote = any(it.get("quote") for it in items)
+    p_size = SIZE["body"] if has_quote else SIZE["lead"]      # 26 / 28
+    d_size = SIZE["small"] if has_quote else SIZE["body"]     # 24 / 26
+
+    label_w = 1.30
     body_w = CONTENT_W - label_w
     heights = []
     for it in items:
-        h = _block_h(it["point"], body_w, SIZE["lead"], bold=True)
+        head = ("「" + it["quote"] + "」") if it.get("quote") else it["point"]
+        h = _block_h(head, body_w, p_size, bold=not it.get("quote"))
         if it.get("detail"):
-            h += _block_h(it["detail"], body_w, SIZE["body"])
+            h += _block_h(it["detail"], body_w, d_size)
         heights.append(h)
     ys, gap = _distribute(heights, CONTENT_TOP + 0.02, CONTENT_BOTTOM)
     for i, it in enumerate(items):
         y, h = ys[i], heights[i]
+        is_quote = bool(it.get("quote"))
+        head = ("「" + it["quote"] + "」") if is_quote else it["point"]
+        head_h = _block_h(head, body_w, p_size, bold=not is_quote)
         dk.add_bar(s, MARGIN, y + 0.04, 0.085, min(h - 0.06, 1.9), pal["accent"])
-        _text(s, it.get("label", f"提示{'一二三四'[i]}"), MARGIN + 0.24, y, 1.22,
+        _text(s, it.get("label", f"提示{'一二三四'[i]}"), MARGIN + 0.22, y, 1.05,
               _lh(SIZE["small"]) + 0.06, SIZE["small"], pal, color=pal["accent"], bold=True)
-        _text(s, it["point"], MARGIN + label_w, y - 0.03, body_w,
-              _block_h(it["point"], body_w, SIZE["lead"], bold=True), SIZE["lead"], pal, bold=True)
+        _text(s, head, MARGIN + label_w, y - 0.03, body_w, head_h, p_size, pal,
+              bold=not is_quote, color=pal["ink"] if is_quote else None)
         if it.get("detail"):
-            dy = y + _block_h(it["point"], body_w, SIZE["lead"], bold=True) + 0.02
-            _text(s, it["detail"], MARGIN + label_w, dy, body_w,
-                  _block_h(it["detail"], body_w, SIZE["body"]), SIZE["body"], pal, color=pal["muted"])
+            _text(s, it["detail"], MARGIN + label_w, y + head_h + 0.02, body_w,
+                  _block_h(it["detail"], body_w, d_size), d_size, pal, color=pal["muted"])
         if i < len(items) - 1:
             _rule(s, pal, MARGIN + label_w, y + h + gap / 2, body_w)
     return s
@@ -294,6 +305,43 @@ def slide_columns(prs, d, pal, ctx):
     return s
 
 
+def slide_read(prs, d, pal, ctx):
+    """选句精读：一句原句放大，下面逐条批注（引文片段 | 说明同一行）。"""
+    s = dk.add_slide(prs)
+    _bg(s, pal)
+    _header(s, d["title"], pal, d.get("kicker", "选句精读"))
+
+    text = "「" + d["text"] + "」"
+    size = max(d.get("size", 34), SIZE["small"])
+    h = _block_h(text, CONTENT_W, size, bold=True, spacing=1.22)
+    y = CONTENT_TOP + 0.02
+    _text(s, text, MARGIN, y, CONTENT_W, h, size, pal, bold=True, spacing=1.22)
+    y += h + 0.02
+    if d.get("source"):
+        _text(s, "—— " + d["source"], MARGIN, y, CONTENT_W,
+              _lh(SIZE["small"]) + 0.06, SIZE["small"], pal, color=pal["muted"])
+        y += _lh(SIZE["small"]) + 0.18
+    _rule(s, pal, MARGIN, y, CONTENT_W, 0.02, pal["accent"])
+    y += 0.20
+
+    # 批注：左「引文片段」，右「说明」，同一行，行高按两列中高者取
+    gloss = d.get("gloss", [])[:3]
+    key_w = 2.55
+    txt_w = CONTENT_W - key_w
+    heights = [max(_block_h(g["key"], key_w, SIZE["lead"], bold=True),
+                   _block_h(g["text"], txt_w, SIZE["body"])) for g in gloss]
+    ys, gap = _distribute(heights, y, CONTENT_BOTTOM, min_gap=0.14)
+    for i, g in enumerate(gloss):
+        _text(s, g["key"], MARGIN, ys[i], key_w,
+              _block_h(g["key"], key_w, SIZE["lead"], bold=True), SIZE["lead"],
+              pal, bold=True, color=pal["accent"])
+        _text(s, g["text"], MARGIN + key_w, ys[i], txt_w,
+              _block_h(g["text"], txt_w, SIZE["body"]), SIZE["body"], pal)
+        if i < len(gloss) - 1:
+            _rule(s, pal, MARGIN, ys[i] + heights[i] + gap / 2, CONTENT_W)
+    return s
+
+
 def slide_table(prs, d, pal, ctx):
     """字词 / 对比表：行高按行数摊开，字号统一 26pt。"""
     s = dk.add_slide(prs)
@@ -306,7 +354,8 @@ def slide_table(prs, d, pal, ctx):
     shape = dk.add_table(s, [header] + rows, MARGIN, CONTENT_TOP, CONTENT_W, row_h * n_rows,
                          size=SIZE["body"], font=FONT, header_fill=pal["accent"],
                          header_color=pal["bg"], body_color=pal["ink"],
-                         band_fill=pal["band"], first_col_bold=True)
+                         band_fill=pal["band"], body_fill=pal["bg"],
+                         first_col_bold=True)
     from pptx.util import Inches
     for r in range(n_rows):
         shape.table.rows[r].height = Inches(row_h)
@@ -354,6 +403,7 @@ BUILDERS = {
     "quote": slide_quote,
     "rows": slide_rows,
     "hints": slide_hints,
+    "read": slide_read,
     "columns": slide_columns,
     "table": slide_table,
     "ask": slide_ask,

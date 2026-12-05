@@ -323,6 +323,7 @@ def add_table(slide, data, x: float, y: float, w: float, h: float, *,
               size: float = 14, font: str = "Noto Sans CJK SC",
               header_fill: str = "0F6E5C", header_color: str = "FFFFFF",
               body_color: str = "1B1B1F", band_fill: str | None = "F4F2ED",
+              body_fill: str = "FFFFFF",
               col_widths: list | None = None, first_col_bold: bool = False):
     """添加表格并套用统一的浅色样式（关掉 Office 默认的蓝色条纹主题）。"""
     rows, cols = len(data), len(data[0])
@@ -356,7 +357,7 @@ def add_table(slide, data, x: float, y: float, w: float, h: float, *,
             elif band_fill and r % 2 == 0:
                 cell.fill.fore_color.rgb = RGBColor.from_string(band_fill)
             else:
-                cell.fill.fore_color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
+                cell.fill.fore_color.rgb = RGBColor.from_string(body_fill)
     return shape
 
 

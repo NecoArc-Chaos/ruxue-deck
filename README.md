@@ -46,7 +46,8 @@ JSON 里每页写一个 `type`，八种够用：
 | `cover` | 封面 | `title` `subtitle` `textbook` |
 | `quote` | 名句开篇 / 名句品读，遇到分号自动断成对偶两行 | `text` `source` `note` |
 | `rows` | 课文回顾：三句话想起这篇课文 | `title` `items[]` |
-| `hints` | **教材「学习提示」**：3 条，每条一句要点 + 一句怎么读 | `title` `items[]` |
+| `hints` | **教材「学习提示」**：3 条，`point` 是自己概括、`quote` 是教材原句（自动加「」） | `title` `items[]` |
+| `read` | 选句精读：原句放大 + 逐条批注（引文片段 \| 说明） | `title` `text` `source` `gloss[]` |
 | `columns` | 结构梳理：三段并列 + 一句归纳 | `title` `columns[]` `summary` |
 | `table` | 重点字词 / 对比 | `header` `rows[][]` |
 | `ask` | 讨论题，留白多，方便现场回答 | `title` `questions[]` |
@@ -84,7 +85,7 @@ JSON 里每页写一个 `type`，八种够用：
 8. `end` 一句收束 + 下节预告
 
 `content/quanxue.json` 是《劝学》的完整成品；`content/ruxue.json` 是本次的
-《论语》十二章·《大学之道》·《人皆有不忍人之心》三篇综合稿（8 页 / 约 6 分 15 秒，
+《论语》十二章·《大学之道》·《人皆有不忍人之心》三篇综合稿（9 页 / 约 7 分钟、暗底 ink 配色，
 配套讲稿见 [docs/讲稿-儒学三篇.md](docs/讲稿-儒学三篇.md)）。
 
 ![学习提示](docs/assets/hints.png)

@@ -26,12 +26,14 @@ REQUIRED = {
     "quote": ["text"],
     "rows": ["title", "items"],
     "hints": ["title", "items"],
+    "read": ["title", "text"],
     "columns": ["title", "columns"],
     "table": ["title", "header", "rows"],
     "ask": ["title", "questions"],
     "end": [],
 }
-LIMITS = {"hints": ("items", 3), "rows": ("items", 4), "columns": ("columns", 3), "ask": ("questions", 3)}
+LIMITS = {"hints": ("items", 3), "rows": ("items", 4), "columns": ("columns", 3),
+          "ask": ("questions", 3), "read": ("gloss", 3)}
 
 
 class SpecError(Exception):
@@ -55,10 +57,15 @@ def validate(spec: dict) -> None:
             field, cap = LIMITS[kind]
             if len(d[field]) > cap:
                 raise SpecError(f"第 {i} 页（{kind}）：{field} 最多 {cap} 条，现有 {len(d[field])} 条，请拆成两页")
+        if kind == "read":
+            for j, g in enumerate(d.get("gloss", []), 1):
+                for f in ("key", "text"):
+                    if not g.get(f):
+                        raise SpecError(f"第 {i} 页第 {j} 条批注：缺少 {f}")
         if kind in ("rows", "hints"):
             for j, it in enumerate(d["items"], 1):
-                if not it.get("point"):
-                    raise SpecError(f"第 {i} 页第 {j} 条：缺少 point")
+                if not (it.get("point") or it.get("quote")):
+                    raise SpecError(f"第 {i} 页第 {j} 条：缺少 point 或 quote")
         if kind == "columns":
             for j, c in enumerate(d["columns"], 1):
                 for f in ("title", "text"):

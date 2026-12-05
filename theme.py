@@ -189,18 +189,25 @@ def slide_quote(prs, d, pal, ctx):
     if d.get("kicker"):
         _text(s, d["kicker"], MARGIN, 0.95, 8, _lh(SIZE["small"]) + 0.06, SIZE["small"],
               pal, color=pal["accent"], bold=True)
-    top = max(1.80, (H - h) / 2 - 0.60)
+
+    # 整块（引文 + 出处 + 注解）在内容区里居中，而不是从页顶往下排：
+    # 这样注解长一行的时侯往上顶，不会压到页脚。
+    src_h = _lh(SIZE["body"]) + 0.06 if d.get("source") else 0.0
+    note_h = _block_h(d["note"], box_w - 0.2, SIZE["body"]) + 0.20 if d.get("note") else 0.0
+    block_h = h + (0.26 + src_h + 0.24 if src_h else 0.0) + note_h
+    top = CONTENT_TOP + max(0.0, (CONTENT_BOTTOM - CONTENT_TOP - block_h) / 2)
+
     dk.add_bar(s, MARGIN, top + 0.08, 0.12, min(h - 0.12, 3.2), pal["accent"])
     _text(s, text, MARGIN + 0.55, top, box_w, h, size, pal, bold=True, spacing=1.24)
     y = top + h + 0.26
     if d.get("source"):
-        _text(s, "—— " + d["source"], MARGIN + 0.6, y, box_w - 0.2, _lh(SIZE["body"]) + 0.06,
+        _text(s, "—— " + d["source"], MARGIN + 0.6, y, box_w - 0.2, src_h,
               SIZE["body"], pal, color=pal["muted"])
-        y += _lh(SIZE["body"]) + 0.24
+        y += src_h + 0.24
     if d.get("note"):
         _rule(s, pal, MARGIN + 0.6, y, 2.4, 0.03)
         y += 0.20
-        _text(s, d["note"], MARGIN + 0.6, y, box_w - 0.2, _block_h(d["note"], box_w - 0.2, SIZE["body"]),
+        _text(s, d["note"], MARGIN + 0.6, y, box_w - 0.2, note_h - 0.20,
               SIZE["body"], pal, color=pal["muted"])
     return s
 
@@ -442,7 +449,14 @@ def slide_columns(prs, d, pal, ctx):
     gap = 0.55
     col_w = (CONTENT_W - gap * (n - 1)) / n
     summary = d.get("summary")
-    bottom = CONTENT_BOTTOM - (1.05 if summary else 0)
+    # 归纳句先定位：从内容区下界往上量，正文块的下界再让出它的位置。
+    # 这样 summary 写成一行还是两行，都不会压到页脚。
+    if summary:
+        sum_h = _block_h(summary, CONTENT_W, SIZE["body"])
+        sum_y = CONTENT_BOTTOM - 0.02 - sum_h - 0.18
+        bottom = sum_y - 0.20
+    else:
+        sum_h, sum_y, bottom = 0.0, 0.0, CONTENT_BOTTOM
 
     block = max(0.46 + _block_h(c["title"], col_w, SIZE["lead"], bold=True) + 0.20
                 + _block_h(c["text"], col_w, SIZE["body"]) for c in cols)
@@ -462,10 +476,9 @@ def slide_columns(prs, d, pal, ctx):
               _block_h(c["text"], col_w, SIZE["body"]), SIZE["body"], pal, color=pal["muted"])
 
     if summary:
-        y = CONTENT_BOTTOM - 0.92
-        _rule(s, pal, MARGIN, y, CONTENT_W, 0.02, pal["accent"])
-        _text(s, summary, MARGIN, y + 0.18, CONTENT_W,
-              _block_h(summary, CONTENT_W, SIZE["body"]), SIZE["body"], pal, color=pal["ink"])
+        _rule(s, pal, MARGIN, sum_y, CONTENT_W, 0.02, pal["accent"])
+        _text(s, summary, MARGIN, sum_y + 0.18, CONTENT_W, sum_h,
+              SIZE["body"], pal, color=pal["ink"])
     return s
 
 

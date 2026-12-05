@@ -153,7 +153,8 @@ def main(argv=None) -> int:
     prs.save(path)
 
     print(f"{spec.get('meta', {}).get('title', stem)} · {summarize(spec)}")
-    issues = dk.qa(path, min_pt=theme.MIN_PT, max_chars=theme.MAX_CHARS)
+    issues = dk.qa(path, min_pt=theme.MIN_PT, max_chars=theme.MAX_CHARS,
+                   footer_top=theme.FOOTER_TOP)
     if issues:
         print(f"\n自检未通过（{len(issues)} 项）：")
         for i in issues:
@@ -161,7 +162,7 @@ def main(argv=None) -> int:
         print("\n改内容：删字、拆页，或调整标题长度，不要调小字号。")
         return 1
 
-    print(f"  ✓ 自检通过：无越界、无溢出、字号均 ≥{theme.MIN_PT}pt、单页 ≤{theme.MAX_CHARS} 字")
+    print(f"  ✓ 自检通过：无越界、无溢出、不压页脚、字号均 ≥{theme.MIN_PT}pt、单页 ≤{theme.MAX_CHARS} 字")
     print(f"  → {path}")
 
     if args.render:

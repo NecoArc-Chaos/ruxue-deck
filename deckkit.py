@@ -427,11 +427,13 @@ def slide_text(shape) -> str:
 
 
 def qa(path, tol_in: float = 0.02, min_pt: float | None = None,
-       max_chars: int | None = None) -> list[Issue]:
-    """检查越界、文字溢出、字号过小与整页字数。
+       max_chars: int | None = None, footer_top: float | None = None) -> list[Issue]:
+    """检查越界、文字溢出、字号过小、压页脚与整页字数。
 
     min_pt: 最小字号，低于它的 run 会被报出来（投影场景通常要求 ≥24）。
     max_chars: 单页字符上限，超过说明这一页塞太满。
+    footer_top: 页脚上沿（英寸）。正文形状越过它就会压住页脚，
+        说明这一页排满了——投影上看着脏，该删字或拆页。
     """
     prs = Presentation(str(path))
     W, H = prs.slide_width / 914400, prs.slide_height / 914400
@@ -447,6 +449,12 @@ def qa(path, tol_in: float = 0.02, min_pt: float | None = None,
             w, h = (shp.width or 0) / 914400, (shp.height or 0) / 914400
             if x < -tol_in or y < -tol_in or x + w > W + tol_in or y + h > H + tol_in:
                 issues.append(Issue(idx, "越界", f"形状 {shp.shape_id} 超出画布 ({x:.2f},{y:.2f},{w:.2f}x{h:.2f})"))
+
+            # 压页脚：正文块的下沿伸进页脚带，投影时会和页脚叠在一起
+            if footer_top and y < footer_top - 0.02 and y + h > footer_top:
+                txt = slide_text(shp).strip()[:16]
+                issues.append(Issue(idx, "压页脚",
+                                    f"「{txt}…」下沿 {y + h:.2f}in，压到页脚（{footer_top:.2f}in）"))
 
             if min_pt:
                 small = [r.font.size.pt for r in iter_runs(shp)
@@ -508,8 +516,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--tol", type=float, default=0.02, help="越界容差（英寸），默认 0.02")
     ap.add_argument("--min-pt", type=float, default=None, help="最小字号，例如 24")
     ap.add_argument("--max-chars", type=int, default=None, help="单页字符上限")
+    ap.add_argument("--footer-top", type=float, default=None, help="页脚上沿（英寸），正文越过即「压页脚」")
     args = ap.parse_args(argv)
-    issues = qa(args.file, args.tol, args.min_pt, args.max_chars)
+    issues = qa(args.file, args.tol, args.min_pt, args.max_chars, args.footer_top)
     if not issues:
         print(f"PASS  {args.file} 未发现越界或文字溢出")
         return 0

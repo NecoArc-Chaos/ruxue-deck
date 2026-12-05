@@ -1,0 +1,378 @@
+"""theme — 高中语文课前演讲的版式主题。
+
+针对「教室大屏 + 课前 5 分钟」一个场景：
+- 最小字号 24pt（最后一排也要看清），全篇只有 5 档字号
+- 16:9，左右边距 0.95in，内容区 11.4 × 4.9in
+- 每页一个意思，整页 ≤220 字，超出就拆页而不是缩字
+- 宣纸底 + 墨色字 + 朱砂强调，投影不刺眼、对比够强
+
+排版不靠手写坐标：每块内容的框高都按真实字形度量算出来，
+再把剩余空间平分做间距（`_distribute`）。内容多了会挤，挤了就报错，逼你改内容。
+"""
+from __future__ import annotations
+
+import deckkit as dk
+from pptx.dml.color import RGBColor
+from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
+
+# ---------------------------------------------------------------- 硬约束
+
+MIN_PT = 24          # 大屏可读下限，任何文字都不得低于它
+MAX_CHARS = 220      # 单页字符上限
+
+W, H = 13.333, 7.5
+MARGIN = 0.95
+CONTENT_W = W - MARGIN * 2      # 11.433
+CONTENT_TOP = 1.76
+CONTENT_BOTTOM = 6.52
+
+SIZE = {
+    "hero": 64,      # 封面主标题
+    "title": 40,     # 内页标题
+    "lead": 28,      # 小标题 / 观点句
+    "body": 26,      # 正文
+    "small": 24,     # 注释、页码、出处
+}
+LINE = 1.30          # 行距：投影比印刷松一档
+
+PALETTES = {
+    "paper": {"bg": "FDFCF7", "ink": "1C1B19", "muted": "47463F",
+              "accent": "9E2B25", "rule": "DCD7C9", "band": "F4F0E4"},
+    "ink": {"bg": "17181B", "ink": "F4F1E8", "muted": "C0BBB0",
+            "accent": "E08573", "rule": "3C3D42", "band": "232429"},
+}
+FONT = "Noto Sans CJK SC"
+
+
+def palette(spec: dict) -> dict:
+    name = spec.get("palette", "paper")
+    if name not in PALETTES:
+        raise ValueError(f"未知配色 {name!r}，可选：{'、'.join(PALETTES)}")
+    return PALETTES[name]
+
+
+# ---------------------------------------------------------------- 度量与排版工具
+
+def _lh(size: float, spacing: float = LINE) -> float:
+    """一行文字占的高度（英寸）。单行元素的框高都按它算，不拍脑袋。"""
+    return size * 1.22 * spacing / 72.0
+
+
+def _block_h(text: str, width: float, size: float, spacing: float = LINE,
+             bold: bool = False) -> float:
+    """一段文字在给定宽度下实际需要的高度。"""
+    return dk.text_height_in(text, width - 0.04, size, FONT, bold, spacing) + 0.06
+
+
+def _distribute(heights: list, top: float, bottom: float, min_gap: float = 0.12):
+    """按各块的内容高度排布，剩余空间平分做间距。内容过多时保持最小间距并让质检报错。"""
+    n = len(heights)
+    if n == 1:
+        return [top], 0.0
+    gap = max(min_gap, (bottom - top - sum(heights)) / (n - 1))
+    ys, y = [], top
+    for h in heights:
+        ys.append(y)
+        y += h + gap
+    return ys, gap
+
+
+def _text(s, text, x, y, w, h, size, pal, *, bold=False, color=None,
+          align=PP_ALIGN.LEFT, anchor=MSO_ANCHOR.TOP, spacing=LINE):
+    """统一出口：字号不低于 MIN_PT，且超长时只在 24pt 以上自动收缩。"""
+    size = max(size, MIN_PT)
+    return dk.add_text(s, text, x, y, w, h, size=size, font=FONT, bold=bold,
+                       color=color or pal["ink"], align=align, anchor=anchor,
+                       line_spacing=spacing, margins=(0.02, 0.02, 0.02, 0.02),
+                       autofit=True, min_size=MIN_PT)
+
+
+def _rule(s, pal, x, y, w, h=0.03, color=None):
+    dk.add_bar(s, x, y, w, h, color or pal["rule"])
+
+
+def _bg(slide, pal):
+    fill = slide.background.fill
+    fill.solid()
+    fill.fore_color.rgb = RGBColor.from_string(pal["bg"])
+
+
+def _header(s, title, pal, kicker=None):
+    """内页标题：左标题 + 右侧栏目标签 + 朱砂短线，尽量少占纵向空间。"""
+    _text(s, title, MARGIN, 0.50, CONTENT_W - 3.3, _lh(SIZE["title"]) + 0.10,
+          SIZE["title"], pal, bold=True)
+    if kicker:
+        _text(s, kicker, W - MARGIN - 3.1, 0.74, 3.1, _lh(SIZE["small"]) + 0.06,
+              SIZE["small"], pal, color=pal["accent"], bold=True, align=PP_ALIGN.RIGHT)
+    _rule(s, pal, MARGIN, 1.56, 1.15, 0.06, pal["accent"])
+
+
+def _footer(s, pal, page, total, label=""):
+    y, h = 6.86, _lh(SIZE["small"]) + 0.08
+    if label:
+        _text(s, label, MARGIN, y, 8.0, h, SIZE["small"], pal, color=pal["muted"])
+    _text(s, f"{page} / {total}", W - MARGIN - 1.6, y, 1.6, h, SIZE["small"],
+          pal, color=pal["muted"], align=PP_ALIGN.RIGHT)
+
+
+# ---------------------------------------------------------------- 页面类型
+
+def slide_cover(prs, d, pal, ctx):
+    s = dk.add_slide(prs)
+    _bg(s, pal)
+    top = 1.62
+    y = top + 0.62
+    y += _lh(SIZE["hero"]) + 0.30                       # 主标题占位
+    if d.get("subtitle"):
+        y += _lh(SIZE["lead"]) + 0.30
+    if d.get("textbook"):
+        y += _lh(SIZE["small"]) + 0.34
+    bar_h = (y + 0.30) - top                            # 竖条包住全部文字信息
+
+    dk.add_bar(s, MARGIN, top, 0.14, bar_h, pal["accent"])
+    _text(s, d.get("kicker", "高中语文 · 课前演讲"), MARGIN + 0.45, top, 8.0,
+          _lh(SIZE["small"]) + 0.06, SIZE["small"], pal, color=pal["muted"])
+
+    y = top + 0.62
+    _text(s, d["title"], MARGIN + 0.45, y, CONTENT_W - 0.7, _lh(SIZE["hero"]) + 0.12,
+          SIZE["hero"], pal, bold=True)
+    y += _lh(SIZE["hero"]) + 0.30
+    if d.get("subtitle"):
+        _text(s, d["subtitle"], MARGIN + 0.5, y, CONTENT_W - 0.9, _lh(SIZE["lead"]) + 0.08,
+              SIZE["lead"], pal, color=pal["accent"])
+        y += _lh(SIZE["lead"]) + 0.30
+    if d.get("textbook"):
+        _text(s, d["textbook"], MARGIN + 0.5, y, CONTENT_W - 1.0, _lh(SIZE["small"]) + 0.06,
+              SIZE["small"], pal, color=pal["muted"])
+        y += _lh(SIZE["small"]) + 0.34
+    _rule(s, pal, MARGIN + 0.5, y, 3.2, 0.03)
+    info = " · ".join(x for x in [d.get("presenter"), d.get("class_name"), d.get("date")] if x)
+    if info:
+        _text(s, info, MARGIN + 0.5, y + 0.22, CONTENT_W - 1.0, _lh(SIZE["small"]) + 0.06,
+              SIZE["small"], pal, color=pal["muted"])
+    return s
+
+
+def slide_quote(prs, d, pal, ctx):
+    """名句页：一句话占满一页。遇到对偶句（分号）自动断成两行，读起来更整齐。"""
+    s = dk.add_slide(prs)
+    _bg(s, pal)
+    raw = d["text"]
+    if "；" in raw and len(raw) > 12:
+        raw = raw.replace("；", "；\n", 1)
+    text = "「" + raw + "」"
+    box_w = CONTENT_W - 0.9
+
+    def height_of(size):
+        return sum(_block_h(l, box_w, size, bold=True) for l in text.split("\n"))
+
+    def lines_of(size):
+        return sum(len(dk.wrap_lines(l, box_w - 0.04, size, FONT, True)) for l in text.split("\n"))
+
+    candidates = [min(d.get("size", SIZE["hero"]), SIZE["hero"]), SIZE["hero"], 56, 50, 44, 40]
+    size = SIZE["small"]
+    for c in candidates:
+        if lines_of(c) <= 3 and height_of(c) <= 3.9:
+            size = c
+            break
+    h = height_of(size)
+
+    if d.get("kicker"):
+        _text(s, d["kicker"], MARGIN, 0.95, 8, _lh(SIZE["small"]) + 0.06, SIZE["small"],
+              pal, color=pal["accent"], bold=True)
+    top = max(1.80, (H - h) / 2 - 0.60)
+    dk.add_bar(s, MARGIN, top + 0.08, 0.12, min(h - 0.12, 3.2), pal["accent"])
+    _text(s, text, MARGIN + 0.55, top, box_w, h, size, pal, bold=True, spacing=1.24)
+    y = top + h + 0.26
+    if d.get("source"):
+        _text(s, "—— " + d["source"], MARGIN + 0.6, y, box_w - 0.2, _lh(SIZE["body"]) + 0.06,
+              SIZE["body"], pal, color=pal["muted"])
+        y += _lh(SIZE["body"]) + 0.24
+    if d.get("note"):
+        _rule(s, pal, MARGIN + 0.6, y, 2.4, 0.03)
+        y += 0.20
+        _text(s, d["note"], MARGIN + 0.6, y, box_w - 0.2, _block_h(d["note"], box_w - 0.2, SIZE["body"]),
+              SIZE["body"], pal, color=pal["muted"])
+    return s
+
+
+def slide_rows(prs, d, pal, ctx):
+    """编号行：01/02/03 + 小标题 + 说明。用于课文回顾。"""
+    s = dk.add_slide(prs)
+    _bg(s, pal)
+    _header(s, d["title"], pal, d.get("kicker"))
+    items = d["items"][:4]
+    num_w = 0.95
+    body_w = CONTENT_W - num_w
+    heights = []
+    for it in items:
+        h = _block_h(it["point"], body_w, SIZE["lead"], bold=True)
+        if it.get("detail"):
+            h += _block_h(it["detail"], body_w, SIZE["body"])
+        heights.append(h)
+    ys, gap = _distribute(heights, CONTENT_TOP + 0.04, CONTENT_BOTTOM)
+    for i, it in enumerate(items):
+        y, h = ys[i], heights[i]
+        _text(s, f"{i + 1:02d}", MARGIN, y, num_w, _lh(SIZE["small"]) + 0.06, SIZE["small"],
+              pal, color=pal["accent"], bold=True)
+        _text(s, it["point"], MARGIN + num_w, y - 0.03, body_w, _block_h(it["point"], body_w, SIZE["lead"], bold=True),
+              SIZE["lead"], pal, bold=True)
+        if it.get("detail"):
+            dy = y + _block_h(it["point"], body_w, SIZE["lead"], bold=True) + 0.02
+            _text(s, it["detail"], MARGIN + num_w, dy, body_w,
+                  _block_h(it["detail"], body_w, SIZE["body"]), SIZE["body"], pal, color=pal["muted"])
+        if i < len(items) - 1:
+            _rule(s, pal, MARGIN + num_w, y + h + gap / 2, body_w)
+    return s
+
+
+def slide_hints(prs, d, pal, ctx):
+    """学习提示：把教材的「学习提示」拆成 3 条 —— 一句要点 + 一句怎么读。"""
+    s = dk.add_slide(prs)
+    _bg(s, pal)
+    _header(s, d["title"], pal, d.get("kicker", "教材 · 学习提示"))
+    items = d["items"][:3]
+    label_w = 1.52
+    body_w = CONTENT_W - label_w
+    heights = []
+    for it in items:
+        h = _block_h(it["point"], body_w, SIZE["lead"], bold=True)
+        if it.get("detail"):
+            h += _block_h(it["detail"], body_w, SIZE["body"])
+        heights.append(h)
+    ys, gap = _distribute(heights, CONTENT_TOP + 0.02, CONTENT_BOTTOM)
+    for i, it in enumerate(items):
+        y, h = ys[i], heights[i]
+        dk.add_bar(s, MARGIN, y + 0.04, 0.085, min(h - 0.06, 1.9), pal["accent"])
+        _text(s, it.get("label", f"提示{'一二三四'[i]}"), MARGIN + 0.24, y, 1.22,
+              _lh(SIZE["small"]) + 0.06, SIZE["small"], pal, color=pal["accent"], bold=True)
+        _text(s, it["point"], MARGIN + label_w, y - 0.03, body_w,
+              _block_h(it["point"], body_w, SIZE["lead"], bold=True), SIZE["lead"], pal, bold=True)
+        if it.get("detail"):
+            dy = y + _block_h(it["point"], body_w, SIZE["lead"], bold=True) + 0.02
+            _text(s, it["detail"], MARGIN + label_w, dy, body_w,
+                  _block_h(it["detail"], body_w, SIZE["body"]), SIZE["body"], pal, color=pal["muted"])
+        if i < len(items) - 1:
+            _rule(s, pal, MARGIN + label_w, y + h + gap / 2, body_w)
+    return s
+
+
+def slide_columns(prs, d, pal, ctx):
+    """三栏并列：结构梳理 / 对比。可加一句 summary 收束，避免下半页空荡。"""
+    s = dk.add_slide(prs)
+    _bg(s, pal)
+    _header(s, d["title"], pal, d.get("kicker"))
+    cols = d["columns"][:3]
+    n = len(cols)
+    gap = 0.55
+    col_w = (CONTENT_W - gap * (n - 1)) / n
+    summary = d.get("summary")
+    bottom = CONTENT_BOTTOM - (1.05 if summary else 0)
+
+    block = max(0.46 + _block_h(c["title"], col_w, SIZE["lead"], bold=True) + 0.20
+                + _block_h(c["text"], col_w, SIZE["body"]) for c in cols)
+    top = CONTENT_TOP + max(0.10, (bottom - CONTENT_TOP - block) * 0.45)
+    for i, c in enumerate(cols):
+        x = MARGIN + i * (col_w + gap)
+        _text(s, c.get("label", f"0{i + 1}"), x, top, col_w, _lh(SIZE["small"]) + 0.06,
+              SIZE["small"], pal, color=pal["accent"], bold=True)
+        _text(s, c["title"], x, top + 0.46, col_w,
+              _block_h(c["title"], col_w, SIZE["lead"], bold=True), SIZE["lead"], pal, bold=True)
+        _rule(s, pal, x, top + 1.06, col_w, 0.03)
+        _text(s, c["text"], x, top + 1.30, col_w,
+              _block_h(c["text"], col_w, SIZE["body"]), SIZE["body"], pal, color=pal["muted"])
+
+    if summary:
+        y = CONTENT_BOTTOM - 0.92
+        _rule(s, pal, MARGIN, y, CONTENT_W, 0.02, pal["accent"])
+        _text(s, summary, MARGIN, y + 0.18, CONTENT_W,
+              _block_h(summary, CONTENT_W, SIZE["body"]), SIZE["body"], pal, color=pal["ink"])
+    return s
+
+
+def slide_table(prs, d, pal, ctx):
+    """字词 / 对比表：行高按行数摊开，字号统一 26pt。"""
+    s = dk.add_slide(prs)
+    _bg(s, pal)
+    _header(s, d["title"], pal, d.get("kicker"))
+    header, rows = d["header"], d["rows"]
+    n_rows = len(rows) + 1
+    avail = CONTENT_BOTTOM - CONTENT_TOP
+    row_h = min(0.82, avail / n_rows)
+    shape = dk.add_table(s, [header] + rows, MARGIN, CONTENT_TOP, CONTENT_W, row_h * n_rows,
+                         size=SIZE["body"], font=FONT, header_fill=pal["accent"],
+                         header_color=pal["bg"], body_color=pal["ink"],
+                         band_fill=pal["band"], first_col_bold=True)
+    from pptx.util import Inches
+    for r in range(n_rows):
+        shape.table.rows[r].height = Inches(row_h)
+    return s
+
+
+def slide_ask(prs, d, pal, ctx):
+    """讨论题：2~3 个问题，留白充足，方便同学现场回答。"""
+    s = dk.add_slide(prs)
+    _bg(s, pal)
+    _header(s, d["title"], pal, d.get("kicker", "想一想"))
+    qs = d["questions"][:3]
+    q_w = CONTENT_W - 1.1
+    heights = [_block_h(q, q_w, SIZE["lead"] if len(q) < 40 else SIZE["body"]) for q in qs]
+    ys, gap = _distribute(heights, CONTENT_TOP + 0.10, CONTENT_BOTTOM)
+    for i, q in enumerate(qs):
+        size = SIZE["lead"] if len(q) < 40 else SIZE["body"]
+        _text(s, f"Q{i + 1}", MARGIN, ys[i], 1.0, _lh(SIZE["small"]) + 0.06, SIZE["small"],
+              pal, color=pal["accent"], bold=True)
+        _text(s, q, MARGIN + 1.05, ys[i] - 0.04, q_w, heights[i], size, pal)
+    return s
+
+
+def slide_end(prs, d, pal, ctx):
+    s = dk.add_slide(prs)
+    _bg(s, pal)
+    top = 1.95
+    dk.add_bar(s, MARGIN, top, 0.14, 2.3, pal["accent"])
+    _text(s, d.get("title", "谢谢"), MARGIN + 0.5, top - 0.05, CONTENT_W - 0.7,
+          _lh(SIZE["hero"]) + 0.12, SIZE["hero"], pal, bold=True)
+    y = top + _lh(SIZE["hero"]) + 0.30
+    if d.get("text"):
+        _text(s, d["text"], MARGIN + 0.5, y, CONTENT_W - 1.1,
+              _block_h(d["text"], CONTENT_W - 1.1, SIZE["lead"]), SIZE["lead"], pal, color=pal["muted"])
+        y += _block_h(d["text"], CONTENT_W - 1.1, SIZE["lead"]) + 0.30
+    if d.get("next"):
+        _rule(s, pal, MARGIN + 0.5, y, 2.6, 0.03)
+        _text(s, d["next"], MARGIN + 0.5, y + 0.22, CONTENT_W - 1.1,
+              _lh(SIZE["body"]) + 0.06, SIZE["body"], pal, color=pal["accent"])
+    return s
+
+
+BUILDERS = {
+    "cover": slide_cover,
+    "quote": slide_quote,
+    "rows": slide_rows,
+    "hints": slide_hints,
+    "columns": slide_columns,
+    "table": slide_table,
+    "ask": slide_ask,
+    "end": slide_end,
+}
+
+
+# ---------------------------------------------------------------- 编排
+
+def render(prs, spec: dict):
+    pal = palette(spec)
+    meta = spec.get("meta", {})
+    slides = spec.get("slides", [])
+    if not slides:
+        raise ValueError("spec 里没有任何 slides")
+
+    for i, d in enumerate(slides, 1):
+        kind = d.get("type")
+        if kind not in BUILDERS:
+            raise ValueError(f"第 {i} 页的类型 {kind!r} 不认识，可选：{'、'.join(BUILDERS)}")
+        if kind in ("cover", "end"):
+            d = {**{k: meta.get(k) for k in ("textbook", "presenter", "class_name", "date")}, **d}
+        s = BUILDERS[kind](prs, d, pal, {"page": i, "total": len(slides), "meta": meta})
+        if kind not in ("cover", "end"):
+            _footer(s, pal, i, len(slides), meta.get("title", ""))
+    return prs

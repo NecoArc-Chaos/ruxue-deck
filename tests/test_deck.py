@@ -1,0 +1,123 @@
+"""回归测试：不需要 LibreOffice，纯 python 可跑。
+
+    python -m unittest discover -s tests -v
+"""
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+import build
+import deckkit as dk
+import theme
+
+
+def load(name):
+    return json.loads((ROOT / "content" / name).read_text(encoding="utf-8"))
+
+
+class ValidateTest(unittest.TestCase):
+    def test_template_and_example_are_valid(self):
+        build.validate(load("_template.json"))
+        build.validate(load("quanxue.json"))
+
+    def test_unknown_type(self):
+        with self.assertRaises(build.SpecError):
+            build.validate({"slides": [{"type": "timeline"}]})
+
+    def test_missing_field(self):
+        with self.assertRaises(build.SpecError):
+            build.validate({"slides": [{"type": "hints", "title": "学习提示"}]})
+
+    def test_too_many_hints(self):
+        spec = {"slides": [{"type": "hints", "title": "t",
+                            "items": [{"point": f"p{i}", "detail": "d"} for i in range(4)]}]}
+        with self.assertRaises(build.SpecError):
+            build.validate(spec)
+
+    def test_table_column_mismatch(self):
+        spec = {"slides": [{"type": "table", "title": "t", "header": ["a", "b"],
+                            "rows": [["1", "2", "3"]]}]}
+        with self.assertRaises(build.SpecError):
+            build.validate(spec)
+
+    def test_empty_slides(self):
+        with self.assertRaises(build.SpecError):
+            build.validate({"slides": []})
+
+
+class BuildTest(unittest.TestCase):
+    def test_example_builds_and_passes_qa(self):
+        spec = load("quanxue.json")
+        prs = dk.new_deck(theme.W, theme.H)
+        theme.render(prs, spec)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "deck.pptx"
+            prs.save(path)
+            issues = dk.qa(path, min_pt=theme.MIN_PT, max_chars=theme.MAX_CHARS)
+            self.assertEqual([str(i) for i in issues], [])
+
+    def test_all_fonts_at_least_24(self):
+        spec = load("quanxue.json")
+        prs = dk.new_deck(theme.W, theme.H)
+        theme.render(prs, spec)
+        sizes = []
+        for slide in prs.slides:
+            for shp in slide.shapes:
+                for run in dk.iter_runs(shp):
+                    if run.font.size is not None:
+                        sizes.append(run.font.size.pt)
+        self.assertTrue(sizes)
+        self.assertGreaterEqual(min(sizes), theme.MIN_PT)
+
+    def test_qa_flags_small_font(self):
+        prs = dk.new_deck(theme.W, theme.H)
+        s = dk.add_slide(prs)
+        dk.add_text(s, "小字", 1, 1, 4, 0.6, size=18, autofit=False)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "small.pptx"
+            prs.save(path)
+            issues = dk.qa(path, min_pt=24)
+            self.assertTrue(any(i.kind == "字号过小" for i in issues), issues)
+
+    def test_qa_flags_dense_slide(self):
+        prs = dk.new_deck(theme.W, theme.H)
+        s = dk.add_slide(prs)
+        dk.add_text(s, "字" * 260, 0.9, 1.2, 11.4, 4.5, size=24)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "dense.pptx"
+            prs.save(path)
+            self.assertTrue(any(i.kind == "文字过密" for i in dk.qa(path, max_chars=220)))
+
+    def test_palette_ink(self):
+        spec = dict(load("quanxue.json"), palette="ink")
+        prs = dk.new_deck(theme.W, theme.H)
+        theme.render(prs, spec)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ink.pptx"
+            prs.save(path)
+            self.assertEqual(dk.qa(path, min_pt=theme.MIN_PT), [])
+
+    def test_unknown_palette(self):
+        with self.assertRaises(ValueError):
+            theme.palette({"palette": "rainbow"})
+
+
+class MeasureTest(unittest.TestCase):
+    def test_multiline_text_does_not_crash(self):
+        # 曾经把 "\n" 直接喂给字体引擎，PIL 会抛 raqm_layout() failed
+        self.assertGreater(dk.text_width_in("第一行\n第二行", 24), 0)
+        self.assertEqual(len(dk.wrap_lines("第一行\n第二行", 3.0, 24)), 2)
+
+    def test_height_grows_with_lines(self):
+        one = dk.text_height_in("短句", 6, 26)
+        two = dk.text_height_in("一个需要换行的长句子" * 3, 3, 26)
+        self.assertGreater(two, one)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+"""build — 读一份内容 JSON，生成课前演讲 PPT，并做交付前自检。
+
+    python build.py content/quanxue.json              # 生成 + 质检
+    python build.py content/quanxue.json --render      # 再渲染逐页 PNG
+    python build.py content/quanxue.json --out out --dpi 110
+
+退出码：0 通过；1 质检不通过；2 内容格式有误。
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import deckkit as dk
+import theme
+
+ROOT = Path(__file__).resolve().parent
+
+# 每种页面必须提供的字段
+REQUIRED = {
+    "cover": ["title"],
+    "quote": ["text"],
+    "rows": ["title", "items"],
+    "hints": ["title", "items"],
+    "columns": ["title", "columns"],
+    "table": ["title", "header", "rows"],
+    "ask": ["title", "questions"],
+    "end": [],
+}
+LIMITS = {"hints": ("items", 3), "rows": ("items", 4), "columns": ("columns", 3), "ask": ("questions", 3)}
+
+
+class SpecError(Exception):
+    pass
+
+
+def validate(spec: dict) -> None:
+    if not isinstance(spec, dict):
+        raise SpecError("顶层必须是一个对象")
+    if not spec.get("slides"):
+        raise SpecError("slides 不能为空")
+
+    for i, d in enumerate(spec["slides"], 1):
+        kind = d.get("type")
+        if kind not in theme.BUILDERS:
+            raise SpecError(f"第 {i} 页：类型 {kind!r} 不认识，可选 {'、'.join(theme.BUILDERS)}")
+        for field in REQUIRED[kind]:
+            if not d.get(field):
+                raise SpecError(f"第 {i} 页（{kind}）：缺少字段 {field}")
+        if kind in LIMITS:
+            field, cap = LIMITS[kind]
+            if len(d[field]) > cap:
+                raise SpecError(f"第 {i} 页（{kind}）：{field} 最多 {cap} 条，现有 {len(d[field])} 条，请拆成两页")
+        if kind in ("rows", "hints"):
+            for j, it in enumerate(d["items"], 1):
+                if not it.get("point"):
+                    raise SpecError(f"第 {i} 页第 {j} 条：缺少 point")
+        if kind == "columns":
+            for j, c in enumerate(d["columns"], 1):
+                for f in ("title", "text"):
+                    if not c.get(f):
+                        raise SpecError(f"第 {i} 页第 {j} 栏：缺少 {f}")
+        if kind == "table":
+            width = len(d["header"])
+            for j, row in enumerate(d["rows"], 1):
+                if len(row) != width:
+                    raise SpecError(f"第 {i} 页表头 {width} 列，第 {j} 行有 {len(row)} 列")
+
+
+def _text_len(d: dict) -> int:
+    """一页里真正会上屏的字数（不含字段名）。"""
+    total = 0
+    for k, v in d.items():
+        if k == "type":
+            continue
+        if isinstance(v, str):
+            total += len(v)
+        elif isinstance(v, list):
+            for it in v:
+                if isinstance(it, dict):
+                    total += sum(len(x) for x in it.values() if isinstance(x, str))
+                elif isinstance(it, list):
+                    total += sum(len(str(x)) for x in it)
+                else:
+                    total += len(str(it))
+    return total
+
+
+def summarize(spec: dict) -> str:
+    slides = spec["slides"]
+    chars = [_text_len(d) for d in slides]
+    sizes = [theme.SIZE[k] for k in ("small", "body", "lead", "title", "hero")]
+    return (f"{len(slides)} 页 · 单页 {min(chars)}–{max(chars)} 字 · "
+            f"字号 {theme.MIN_PT}–{max(sizes)}pt")
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description="生成高中语文课前演讲 PPT")
+    ap.add_argument("content", help="内容 JSON 路径")
+    ap.add_argument("--out", default=str(ROOT / "out"), help="输出目录，默认 out/")
+    ap.add_argument("--name", help="输出文件名（不含扩展名），默认取 JSON 文件名")
+    ap.add_argument("--render", action="store_true", help="生成后渲染逐页 PNG 便于复核")
+    ap.add_argument("--dpi", type=int, default=110)
+    args = ap.parse_args(argv)
+
+    src = Path(args.content)
+    try:
+        spec = json.loads(src.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        print(f"找不到内容文件：{src}", file=sys.stderr)
+        return 2
+    except json.JSONDecodeError as e:
+        print(f"JSON 语法错误：第 {e.lineno} 行第 {e.colno} 列 {e.msg}", file=sys.stderr)
+        return 2
+
+    try:
+        validate(spec)
+    except SpecError as e:
+        print(f"内容有误：{e}", file=sys.stderr)
+        return 2
+
+    prs = dk.new_deck(theme.W, theme.H)
+    theme.render(prs, spec)
+
+    outdir = Path(args.out)
+    outdir.mkdir(parents=True, exist_ok=True)
+    stem = args.name or src.stem
+    path = outdir / f"{stem}.pptx"
+    prs.save(path)
+
+    print(f"{spec.get('meta', {}).get('title', stem)} · {summarize(spec)}")
+    issues = dk.qa(path, min_pt=theme.MIN_PT, max_chars=theme.MAX_CHARS)
+    if issues:
+        print(f"\n自检未通过（{len(issues)} 项）：")
+        for i in issues:
+            print("  ✗", i)
+        print("\n改内容：删字、拆页，或调整标题长度，不要调小字号。")
+        return 1
+
+    print(f"  ✓ 自检通过：无越界、无溢出、字号均 ≥{theme.MIN_PT}pt、单页 ≤{theme.MAX_CHARS} 字")
+    print(f"  → {path}")
+
+    if args.render:
+        r = subprocess.run([str(ROOT / "bin" / "ppt2png"), str(path), str(outdir / "preview"), str(args.dpi)],
+                           capture_output=True, text=True)
+        if r.returncode != 0:
+            print("渲染失败：" + (r.stderr.strip().splitlines() or ["未知错误"])[-1], file=sys.stderr)
+            return 1
+        n = len(list((outdir / "preview").glob("slide-*.png")))
+        print(f"  → {outdir / 'preview'}（{n} 张预览图）")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

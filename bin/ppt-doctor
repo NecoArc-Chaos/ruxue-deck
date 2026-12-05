@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# 环境体检：Python 依赖、字体、渲染工具、端到端出图。全绿返回 0。
+set -uo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+PY="${PYTHON:-python3}"
+fails=0
+ok()  { printf '  \033[32mok\033[0m    %s\n' "$1"; }
+bad() { printf '  \033[31mFAIL\033[0m  %s\n' "$1"; fails=$((fails+1)); }
+
+echo "[1/4] Python 依赖"
+if "$PY" -c "import pptx, PIL, lxml" 2>/dev/null; then
+  "$PY" - <<'PY'
+import pptx, PIL, lxml, sys
+print(f"        python {sys.version.split()[0]} · python-pptx {pptx.__version__} · Pillow {PIL.__version__}")
+PY
+  ok "python-pptx / Pillow / lxml 可用"
+else
+  bad "缺少依赖，请先 pip install -r $ROOT/requirements.txt"
+fi
+
+echo "[2/4] 字体"
+FONT_OK=1
+for f in "Noto Sans CJK SC" "Noto Serif CJK SC" "Liberation Sans"; do
+  if fc-match -f '%{file}' "$f" 2>/dev/null | grep -qiE '\.(ttf|otf|ttc)$'; then
+    ok "$f"
+  else
+    bad "$f 缺失（apt install fonts-noto-cjk fonts-liberation）"; FONT_OK=0
+  fi
+done
+
+echo "[3/4] 渲染工具"
+LO="$(SOFFICE="${SOFFICE:-}" bash -c 'source "'"$ROOT"'/bin/_render.sh"; _lo_bin' 2>/dev/null || true)"
+[ -n "$LO" ] && [ -x "$LO" ] && ok "LibreOffice: $LO" || bad "未找到 LibreOffice（apt install libreoffice-impress）"
+if command -v pdftoppm >/dev/null; then ok "poppler: $(command -v pdftoppm)"; else bad "缺少 pdftoppm（apt install poppler-utils）"; fi
+
+echo "[4/4] 端到端渲染"
+if [ -n "$LO" ] && command -v pdftoppm >/dev/null; then
+  tmp="$(mktemp -d)"
+  "$PY" - "$tmp/probe.pptx" "$ROOT" <<'PY'
+import sys
+sys.path.insert(0, sys.argv[2])
+import deckkit as dk
+prs = dk.new_deck()
+s = dk.add_slide(prs)
+dk.add_text(s, "渲染自检 Render Probe", 1, 1, 8, 1, size=32, bold=True)
+prs.save(sys.argv[1])
+PY
+  if "$ROOT/bin/ppt2png" "$tmp/probe.pptx" "$tmp/out" 90 >/dev/null 2>&1 && [ -f "$tmp/out/slide-1.png" ]; then
+    "$PY" - "$tmp/out/slide-1.png" <<'PY' && ok "PPTX → PDF → PNG 链路正常" || bad "渲染结果是空白页"
+import sys
+from PIL import Image
+im = Image.open(sys.argv[1]).convert("L")
+dark = sum(im.point(lambda v: 255 if v < 128 else 0).histogram()[255:])
+assert im.size[0] > 600 and dark > 300, f"尺寸 {im.size}，深色像素 {dark}"
+print(f"        {im.size[0]}x{im.size[1]} px，非空白像素 {dark}")
+PY
+  else
+    bad "渲染失败，详见 /tmp/lo-convert.log"
+  fi
+  rm -rf "$tmp"
+else
+  bad "跳过：渲染工具不全"
+fi
+
+echo
+if [ "$fails" -eq 0 ]; then echo "环境就绪。"; else echo "$fails 项未通过。"; fi
+exit "$fails"

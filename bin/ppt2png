@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# PPTX → 逐页 PNG（用于肉眼复核版面）
+# 用法: ppt2png 演示.pptx [输出目录] [DPI=110]
+# 输出: 输出目录/slide-1.png, slide-2.png ...
+set -euo pipefail
+exec 9>"${LO_PROFILE:-${TMPDIR:-/tmp}/yuwen-deck-lo}.lock"
+source "$(dirname "$0")/_render.sh"
+[ $# -ge 1 ] || { echo "用法: ppt2png 文件.pptx [输出目录] [DPI]" >&2; exit 2; }
+src="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
+outdir="${2:-$PWD/rendered}"
+dpi="${3:-110}"
+command -v pdftoppm >/dev/null || { echo "需要 poppler-utils（pdftoppm）" >&2; exit 1; }
+pdf="$(pptx_to_pdf "$src" "$outdir")"
+rm -f "$outdir"/slide-*.png
+pdftoppm -r "$dpi" -png "$pdf" "$outdir/slide"
+ls "$outdir"/slide-*.png

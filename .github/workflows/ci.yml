@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk fonts-liberation
+          python -m pip install -r requirements.txt
+      - name: 回归测试
+        run: python -m unittest discover -s tests -v
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 安装渲染链路
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libreoffice-impress poppler-utils fonts-noto-cjk fonts-liberation
+          python -m pip install -r requirements.txt
+      - name: 环境体检
+        run: ./bin/ppt-doctor
+      - name: 构建模板与示例
+        run: |
+          python build.py content/_template.json
+          python build.py content/quanxue.json --render
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preview
+          path: out/

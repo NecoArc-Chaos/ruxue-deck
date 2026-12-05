@@ -1,0 +1,9 @@
+out/
+rendered/
+*.pdf
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.DS_Store
+.idea/

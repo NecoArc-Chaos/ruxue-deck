@@ -92,18 +92,35 @@ def validate(spec: dict) -> None:
                     raise SpecError(f"第 {i} 页表头 {width} 列，第 {j} 行有 {len(row)} 列")
 
 
+# 不上屏的字段：type/notes 是元数据；其余是排版参数（数值/列表），都不占屏上字数
+_OFFSCREEN = ("type", "notes", "spacing", "size", "layout", "key_width",
+              "label_size", "detail_size", "row_height", "col_widths")
+
+
 def _text_len(d: dict) -> int:
-    """一页里真正会上屏的字数（不含字段名）。"""
+    """一页里真正会上屏的字数（不含字段名）。
+
+    两处易错口径，和 deckkit.qa（按 PPTX 实际文本 run 统计）对齐：
+    1. 排版参数（spacing/size/col_widths…）不上屏，不计入；
+    2. marks[].phrase 是正文 text 的子串（构建时已校验逐字一致），
+       渲染时只是给原文画下划线、并不重复上屏，只计 label——避免双计。
+    """
     total = 0
+    body = d.get("text", "")
     for k, v in d.items():
-        if k in ("type", "notes"):     # notes 不上屏，不计入单页字数
+        if k in _OFFSCREEN:
             continue
         if isinstance(v, str):
             total += len(v)
         elif isinstance(v, list):
             for it in v:
                 if isinstance(it, dict):
-                    total += sum(len(x) for x in it.values() if isinstance(x, str))
+                    for xk, xv in it.items():
+                        if not isinstance(xv, str) or not xv:
+                            continue
+                        if xk == "phrase" and xv in body:
+                            continue  # 正文里已计过一遍
+                        total += len(xv)
                 elif isinstance(it, list):
                     total += sum(len(str(x)) for x in it)
                 else:

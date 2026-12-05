@@ -98,12 +98,20 @@ def _bg(slide, pal):
 
 
 def _header(s, title, pal, kicker=None):
-    """内页标题：左标题 + 右侧栏目标签 + 朱砂短线，尽量少占纵向空间。"""
-    _text(s, title, MARGIN, 0.50, CONTENT_W - 3.3, _lh(SIZE["title"]) + 0.10,
-          SIZE["title"], pal, bold=True)
+    """内页标题：左标题 + 右侧栏目标签 + 朱砂短线。
+
+    标签按实际字宽占位，标题让出空间；标签最多两行，不压标题。
+    """
     if kicker:
-        _text(s, kicker, W - MARGIN - 3.1, 0.74, 3.1, _lh(SIZE["small"]) + 0.06,
+        kick_w = min(4.6, dk.text_width_in(kicker, SIZE["small"], FONT, True) + 0.35)
+        _text(s, kicker, W - MARGIN - kick_w, 0.76, kick_w,
+              _block_h(kicker, kick_w, SIZE["small"], bold=True),
               SIZE["small"], pal, color=pal["accent"], bold=True, align=PP_ALIGN.RIGHT)
+        title_w = CONTENT_W - kick_w - 0.35
+    else:
+        title_w = CONTENT_W
+    _text(s, title, MARGIN, 0.50, title_w, _lh(SIZE["title"]) + 0.10,
+          SIZE["title"], pal, bold=True)
     _rule(s, pal, MARGIN, 1.56, 1.15, 0.06, pal["accent"])
 
 
@@ -341,6 +349,75 @@ def slide_original(prs, d, pal, ctx):
     return s
 
 
+def slide_chain(prs, d, pal, ctx):
+    """行文逻辑链：讲「作者是怎么一步步推下来的」。
+
+    layout:
+      "row"（默认）— 节点横排，箭头相连，适合 3–5 个短节点
+      "list"       — 节点竖排成行，左标签右说明，能容纳长句，适合逐层展开
+    页底 anchor 一行放结论。
+    """
+    s = dk.add_slide(prs)
+    _bg(s, pal)
+    _header(s, d["title"], pal, d.get("kicker", "行文逻辑"))
+
+    nodes = d["nodes"][:5]
+    n = len(nodes)
+    anchor = d.get("anchor")
+    label_size = d.get("label_size", 26)
+    detail_size = d.get("detail_size", SIZE["body"])
+    bottom = CONTENT_BOTTOM - (_block_h(anchor, CONTENT_W, SIZE["body"]) + 0.42 if anchor else 0)
+
+    if d.get("layout") == "list":
+        top = CONTENT_TOP + 0.10
+        key_w = d.get("key_width", 3.30)
+        txt_w = CONTENT_W - key_w - 0.55
+        heights = [max(_block_h(nd["label"], key_w, label_size, bold=True),
+                       _block_h(nd.get("detail", ""), txt_w, detail_size)) for nd in nodes]
+        ys, gap = _distribute(heights, top, bottom, min_gap=0.12)
+        for i, nd in enumerate(nodes):
+            y, h = ys[i], heights[i]
+            _text(s, f"{i + 1:02d}", MARGIN, y + 0.02, 0.62, _lh(SIZE["small"]) + 0.05,
+                  SIZE["small"], pal, color=pal["accent"], bold=True)
+            _text(s, nd["label"], MARGIN + 0.66, y - 0.02, key_w,
+                  _block_h(nd["label"], key_w, label_size, bold=True), label_size, pal, bold=True)
+            if nd.get("detail"):
+                _text(s, nd["detail"], MARGIN + 0.66 + key_w, y, txt_w,
+                      _block_h(nd["detail"], txt_w, detail_size), detail_size, pal, color=pal["muted"])
+            if i < n - 1:
+                _rule(s, pal, MARGIN, y + h + gap / 2, CONTENT_W,
+                      0.02, pal["accent"] if i == 2 else None)
+                _text(s, "▼", MARGIN + 0.16, y + h + gap / 2 - 0.19, 0.5,
+                      _lh(SIZE["small"]) + 0.04, SIZE["small"], pal, color=pal["accent"])
+    else:
+        gap = 0.40 if n >= 5 else 0.55
+        node_w = (CONTENT_W - gap * (n - 1)) / n
+        top = CONTENT_TOP + 0.16
+        for i, nd in enumerate(nodes):
+            x = MARGIN + i * (node_w + gap)
+            _text(s, f"{i + 1:02d}", x, top, node_w, _lh(SIZE["small"]) + 0.05,
+                  SIZE["small"], pal, color=pal["accent"], bold=True)
+            lh = _block_h(nd["label"], node_w - 0.06, label_size, bold=True) + 0.10
+            _text(s, nd["label"], x, top + 0.40, node_w, lh, label_size, pal, bold=True, spacing=1.15)
+            _rule(s, pal, x, top + 0.40 + lh + 0.06, node_w - 0.10, 0.03,
+                  pal["accent"] if i == n - 1 else None)
+            if nd.get("detail"):
+                _text(s, nd["detail"], x, top + 0.40 + lh + 0.14, node_w,
+                      _block_h(nd["detail"], node_w, detail_size), detail_size,
+                      pal, color=pal["muted"])
+            if i < n - 1:
+                _text(s, "→", x + node_w + 0.02, top + 0.40, gap - 0.04,
+                      _lh(SIZE["lead"]) + 0.06, SIZE["lead"], pal,
+                      color=pal["accent"], align=PP_ALIGN.CENTER)
+
+    if anchor:
+        ah = _block_h(anchor, CONTENT_W, SIZE["body"])
+        y = CONTENT_BOTTOM - ah - 0.02
+        _rule(s, pal, MARGIN, y - 0.16, CONTENT_W, 0.02)
+        _text(s, anchor, MARGIN, y, CONTENT_W, ah, SIZE["body"], pal)
+    return s
+
+
 def slide_columns(prs, d, pal, ctx):
     """三栏并列：结构梳理 / 对比。可加一句 summary 收束，避免下半页空荡。"""
     s = dk.add_slide(prs)
@@ -425,10 +502,11 @@ def slide_table(prs, d, pal, ctx):
     avail = CONTENT_BOTTOM - CONTENT_TOP
     row_h = min(0.82, avail / n_rows)
     shape = dk.add_table(s, [header] + rows, MARGIN, CONTENT_TOP, CONTENT_W, row_h * n_rows,
-                         size=SIZE["body"], font=FONT, header_fill=pal["accent"],
-                         header_color=pal["bg"], body_color=pal["ink"],
-                         band_fill=pal["band"], body_fill=pal["bg"],
-                         first_col_bold=True)
+                         size=d.get("size", SIZE["body"]), font=FONT,
+                         header_fill=pal["accent"], header_color=pal["bg"],
+                         body_color=pal["ink"], band_fill=pal["band"],
+                         body_fill=pal["bg"], first_col_bold=True,
+                         col_widths=d.get("col_widths"))
     from pptx.util import Inches
     for r in range(n_rows):
         shape.table.rows[r].height = Inches(row_h)
@@ -478,6 +556,7 @@ BUILDERS = {
     "hints": slide_hints,
     "read": slide_read,
     "original": slide_original,
+    "chain": slide_chain,
     "columns": slide_columns,
     "table": slide_table,
     "ask": slide_ask,

@@ -140,6 +140,25 @@ class BuildTest(unittest.TestCase):
             self.assertEqual(len(runs), 1)
             self.assertIn("巧妙之处", runs[0].text)
 
+    def test_chain_list_renders(self):
+        spec = {"palette": "ink", "slides": [{
+            "type": "chain", "layout": "list", "title": "四步",
+            "nodes": [{"label": "第一步", "detail": "先设一个场景。"},
+                      {"label": "第二步", "detail": "再排掉三种解释。"}],
+            "anchor": "先给场景，再排解释。"}]}
+        prs = dk.new_deck(theme.W, theme.H)
+        theme.render(prs, spec)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "chain.pptx"
+            prs.save(path)
+            self.assertEqual([str(i) for i in dk.qa(path, min_pt=theme.MIN_PT)], [])
+
+    def test_chain_rejects_too_many_nodes(self):
+        spec = {"slides": [{"type": "chain", "title": "t",
+                            "nodes": [{"label": f"n{i}"} for i in range(6)]}]}
+        with self.assertRaises(build.SpecError):
+            build.validate(spec)
+
     def test_unknown_palette(self):
         with self.assertRaises(ValueError):
             theme.palette({"palette": "rainbow"})

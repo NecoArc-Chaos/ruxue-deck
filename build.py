@@ -28,13 +28,14 @@ REQUIRED = {
     "hints": ["title", "items"],
     "read": ["title", "text"],
     "original": ["title", "text"],
+    "chain": ["title", "nodes"],
     "columns": ["title", "columns"],
     "table": ["title", "header", "rows"],
     "ask": ["title", "questions"],
     "end": [],
 }
 LIMITS = {"hints": ("items", 3), "rows": ("items", 4), "columns": ("columns", 3),
-          "ask": ("questions", 3), "read": ("gloss", 3)}
+          "ask": ("questions", 3), "read": ("gloss", 3), "chain": ("nodes", 5)}
 
 
 class SpecError(Exception):
@@ -58,6 +59,10 @@ def validate(spec: dict) -> None:
             field, cap = LIMITS[kind]
             if len(d[field]) > cap:
                 raise SpecError(f"第 {i} 页（{kind}）：{field} 最多 {cap} 条，现有 {len(d[field])} 条，请拆成两页")
+        if kind == "chain":
+            for j, nd in enumerate(d["nodes"], 1):
+                if not nd.get("label"):
+                    raise SpecError(f"第 {i} 页第 {j} 个节点：缺少 label")
         if kind == "original":
             for j, m in enumerate(d.get("marks", []), 1):
                 for f in ("phrase", "label"):

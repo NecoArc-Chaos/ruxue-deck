@@ -24,7 +24,8 @@ W, H = 13.333, 7.5
 MARGIN = 0.95
 CONTENT_W = W - MARGIN * 2      # 11.433
 CONTENT_TOP = 1.76
-CONTENT_BOTTOM = 6.52
+CONTENT_BOTTOM = 6.34      # 内容区下界；LibreOffice 渲染表格行高会略大于计算值，留足余量
+FOOTER_TOP = 6.80          # 页脚基线
 
 SIZE = {
     "hero": 64,      # 封面主标题
@@ -205,7 +206,7 @@ def slide_quote(prs, d, pal, ctx):
 
 
 def slide_rows(prs, d, pal, ctx):
-    """编号行：01/02/03 + 小标题 + 说明。用于课文回顾。"""
+    """编号行：01/02/03 + 小标题 + 说明。行高按内容计算，不越过内容区下界。"""
     s = dk.add_slide(prs)
     _bg(s, pal)
     _header(s, d["title"], pal, d.get("kicker"))
@@ -218,16 +219,15 @@ def slide_rows(prs, d, pal, ctx):
         if it.get("detail"):
             h += _block_h(it["detail"], body_w, SIZE["body"])
         heights.append(h)
-    ys, gap = _distribute(heights, CONTENT_TOP + 0.04, CONTENT_BOTTOM)
+    ys, gap = _distribute(heights, CONTENT_TOP + 0.04, FOOTER_TOP - 0.14, min_gap=0.10)
     for i, it in enumerate(items):
         y, h = ys[i], heights[i]
         _text(s, f"{i + 1:02d}", MARGIN, y, num_w, _lh(SIZE["small"]) + 0.06, SIZE["small"],
               pal, color=pal["accent"], bold=True)
-        _text(s, it["point"], MARGIN + num_w, y - 0.03, body_w, _block_h(it["point"], body_w, SIZE["lead"], bold=True),
-              SIZE["lead"], pal, bold=True)
+        head_h = _block_h(it["point"], body_w, SIZE["lead"], bold=True)
+        _text(s, it["point"], MARGIN + num_w, y - 0.03, body_w, head_h, SIZE["lead"], pal, bold=True)
         if it.get("detail"):
-            dy = y + _block_h(it["point"], body_w, SIZE["lead"], bold=True) + 0.02
-            _text(s, it["detail"], MARGIN + num_w, dy, body_w,
+            _text(s, it["detail"], MARGIN + num_w, y + head_h + 0.02, body_w,
                   _block_h(it["detail"], body_w, SIZE["body"]), SIZE["body"], pal, color=pal["muted"])
         if i < len(items) - 1:
             _rule(s, pal, MARGIN + num_w, y + h + gap / 2, body_w)
@@ -354,19 +354,27 @@ def slide_chain(prs, d, pal, ctx):
 
     layout:
       "row"（默认）— 节点横排，箭头相连，适合 3–5 个短节点
-      "list"       — 节点竖排成行，左标签右说明，能容纳长句，适合逐层展开
-    页底 anchor 一行放结论。
+      "list"       — 节点竖排成行，左标签右说明，能容纳长句
+    anchor 放在内容区最低处，节点区严格止于 anchor 之上，二者不会重叠。
     """
     s = dk.add_slide(prs)
     _bg(s, pal)
-    _header(s, d["title"], pal, d.get("kicker", "行文逻辑"))
+    _header(s, d["title"], pal, d.get("kicker"))
 
     nodes = d["nodes"][:5]
     n = len(nodes)
     anchor = d.get("anchor")
     label_size = d.get("label_size", 26)
     detail_size = d.get("detail_size", SIZE["body"])
-    bottom = CONTENT_BOTTOM - (_block_h(anchor, CONTENT_W, SIZE["body"]) + 0.42 if anchor else 0)
+
+    # 先定 anchor 的位置与占高，再让节点区止于其上方
+    anchor_y = None
+    if anchor:
+        ah = _block_h(anchor, CONTENT_W, SIZE["body"])
+        anchor_y = FOOTER_TOP - 0.18 - ah
+        nodes_bottom = anchor_y - 0.34           # 留出横线与呼吸
+    else:
+        nodes_bottom = CONTENT_BOTTOM
 
     if d.get("layout") == "list":
         top = CONTENT_TOP + 0.10
@@ -374,7 +382,13 @@ def slide_chain(prs, d, pal, ctx):
         txt_w = CONTENT_W - key_w - 0.55
         heights = [max(_block_h(nd["label"], key_w, label_size, bold=True),
                        _block_h(nd.get("detail", ""), txt_w, detail_size)) for nd in nodes]
-        ys, gap = _distribute(heights, top, bottom, min_gap=0.12)
+        total = sum(heights)
+        gap = (nodes_bottom - top - total) / max(1, n - 1)
+        gap = max(0.10, min(gap, 0.42))          # 间距上限，避免拉得过散
+        ys, y = [], top
+        for h in heights:
+            ys.append(y)
+            y += h + gap
         for i, nd in enumerate(nodes):
             y, h = ys[i], heights[i]
             _text(s, f"{i + 1:02d}", MARGIN, y + 0.02, 0.62, _lh(SIZE["small"]) + 0.05,
@@ -385,9 +399,10 @@ def slide_chain(prs, d, pal, ctx):
                 _text(s, nd["detail"], MARGIN + 0.66 + key_w, y, txt_w,
                       _block_h(nd["detail"], txt_w, detail_size), detail_size, pal, color=pal["muted"])
             if i < n - 1:
-                _rule(s, pal, MARGIN, y + h + gap / 2, CONTENT_W,
-                      0.02, pal["accent"] if i == 2 else None)
-                _text(s, "▼", MARGIN + 0.16, y + h + gap / 2 - 0.19, 0.5,
+                ly = y + h + gap / 2
+                _rule(s, pal, MARGIN, ly, CONTENT_W, 0.02,
+                      pal["accent"] if i == 2 else None)
+                _text(s, "▼", MARGIN + 0.16, ly - 0.20, 0.5,
                       _lh(SIZE["small"]) + 0.04, SIZE["small"], pal, color=pal["accent"])
     else:
         gap = 0.40 if n >= 5 else 0.55
@@ -411,10 +426,9 @@ def slide_chain(prs, d, pal, ctx):
                       color=pal["accent"], align=PP_ALIGN.CENTER)
 
     if anchor:
-        ah = _block_h(anchor, CONTENT_W, SIZE["body"])
-        y = CONTENT_BOTTOM - ah - 0.02
-        _rule(s, pal, MARGIN, y - 0.16, CONTENT_W, 0.02)
-        _text(s, anchor, MARGIN, y, CONTENT_W, ah, SIZE["body"], pal)
+        _rule(s, pal, MARGIN, anchor_y - 0.16, CONTENT_W, 0.02)
+        _text(s, anchor, MARGIN, anchor_y, CONTENT_W,
+              _block_h(anchor, CONTENT_W, SIZE["body"]), SIZE["body"], pal)
     return s
 
 
@@ -480,7 +494,7 @@ def slide_read(prs, d, pal, ctx):
     txt_w = CONTENT_W - key_w
     heights = [max(_block_h(g["key"], key_w, SIZE["lead"], bold=True),
                    _block_h(g["text"], txt_w, SIZE["body"])) for g in gloss]
-    ys, gap = _distribute(heights, y, CONTENT_BOTTOM, min_gap=0.14)
+    ys, gap = _distribute(heights, y, CONTENT_BOTTOM - 0.06, min_gap=0.12)
     for i, g in enumerate(gloss):
         _text(s, g["key"], MARGIN, ys[i], key_w,
               _block_h(g["key"], key_w, SIZE["lead"], bold=True), SIZE["lead"],
@@ -493,23 +507,51 @@ def slide_read(prs, d, pal, ctx):
 
 
 def slide_table(prs, d, pal, ctx):
-    """字词 / 对比表：行高按行数摊开，字号统一 26pt。"""
+    """表格：可选 lead 一句背景/说明，列宽可自定义，行高按内容自动计算。
+
+    行高不再写死：每行取「该行所有单元格按真实字宽度量所需高度的最大值」，
+    再按可用纵向空间等比压缩（压不动就交给 qa 报「表格溢出」）。
+    """
     s = dk.add_slide(prs)
     _bg(s, pal)
     _header(s, d["title"], pal, d.get("kicker"))
+
+    top = CONTENT_TOP
+    lead = d.get("lead")
+    if lead:
+        lh = _block_h(lead, CONTENT_W, SIZE["body"])
+        _text(s, lead, MARGIN, top - 0.02, CONTENT_W, lh, SIZE["body"], pal, color=pal["muted"])
+        top += lh + 0.16
+
     header, rows = d["header"], d["rows"]
     n_rows = len(rows) + 1
-    avail = CONTENT_BOTTOM - CONTENT_TOP
-    row_h = min(0.82, avail / n_rows)
-    shape = dk.add_table(s, [header] + rows, MARGIN, CONTENT_TOP, CONTENT_W, row_h * n_rows,
-                         size=d.get("size", SIZE["body"]), font=FONT,
-                         header_fill=pal["accent"], header_color=pal["bg"],
-                         body_color=pal["ink"], band_fill=pal["band"],
-                         body_fill=pal["bg"], first_col_bold=True,
-                         col_widths=d.get("col_widths"))
+    size = d.get("size", SIZE["body"])
+    pad = 0.13                                   # 单元格上下留白合计
+
+    widths = d.get("col_widths") or [CONTENT_W / len(header)] * len(header)
+    scale = CONTENT_W / sum(widths)              # 列宽总和归一到内容区
+    widths = [w * scale for w in widths]
+
+    def need(row):
+        h = 0.0
+        for txt, w in zip(row, widths):
+            h = max(h, dk.text_height_in(str(txt), w - 0.20, size, FONT, False, 1.0))
+        return h + pad
+
+    heights = [need(header)] + [need(r) for r in rows]
+    avail = CONTENT_BOTTOM - top
+    if sum(heights) > avail:                     # 空间不够：等比压缩，压到最小行高为止
+        k = avail / sum(heights)
+        heights = [max(h * k, 0.52) for h in heights]
+
+    shape = dk.add_table(s, [header] + rows, MARGIN, top, CONTENT_W, sum(heights),
+                         size=size, font=FONT, header_fill=pal["accent"],
+                         header_color=pal["bg"], body_color=pal["ink"],
+                         band_fill=pal["band"], body_fill=pal["bg"],
+                         first_col_bold=True, col_widths=widths)
     from pptx.util import Inches
-    for r in range(n_rows):
-        shape.table.rows[r].height = Inches(row_h)
+    for r, h in enumerate(heights):
+        shape.table.rows[r].height = Inches(h)
     return s
 
 

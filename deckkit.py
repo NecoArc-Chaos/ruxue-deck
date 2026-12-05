@@ -456,6 +456,26 @@ def qa(path, tol_in: float = 0.02, min_pt: float | None = None,
                     issues.append(Issue(idx, "字号过小",
                                         f"「{txt}…」有 {len(small)} 处 {min(small):.0f}pt，低于 {min_pt:.0f}pt"))
 
+            # 表格：逐格检查文字是否放得下（表格不参与文本框溢出逻辑）
+            if getattr(shp, "has_table", False) and shp.has_table:
+                tb = shp.table
+                widths = [c.width / 914400 for c in tb.columns]
+                row_hs = [r.height / 914400 for r in tb.rows]
+                for ri, row in enumerate(tb.rows):
+                    for ci, cell in enumerate(row.cells):
+                        txt = cell.text.strip()
+                        if not txt:
+                            continue
+                        size = max((r.font.size.pt for p_ in cell.text_frame.paragraphs
+                                    for r in p_.runs if r.font.size), default=18.0)
+                        avail_w = widths[ci] - (cell.margin_left + cell.margin_right) / 914400
+                        avail_h = row_hs[ri] - (cell.margin_top + cell.margin_bottom) / 914400
+                        need = text_height_in(txt, avail_w, size, "Noto Sans CJK SC")
+                        if need > avail_h + 0.02:
+                            issues.append(Issue(idx, "表格溢出",
+                                                f"第 {ri + 1} 行第 {ci + 1} 列「{txt[:12]}…」需要 {need:.2f}in，行高 {avail_h:.2f}in"))
+                continue
+
             if not shp.has_text_frame or not shp.text_frame.text.strip():
                 continue
             tf = shp.text_frame

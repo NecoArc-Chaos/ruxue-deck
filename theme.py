@@ -268,6 +268,79 @@ def slide_hints(prs, d, pal, ctx):
     return s
 
 
+def slide_original(prs, d, pal, ctx):
+    """教材原文页：整段原文照录，关键词组加朱砂下划线并编号，底部给图例。
+
+    marks 里每条 {"phrase": 原文片段, "label": 图例短语}：
+    phrase 必须是 text 的子串（build.py 会校验），渲染时自动加 ①②③ 并在页底列出。
+    """
+    s = dk.add_slide(prs)
+    _bg(s, pal)
+    _header(s, d["title"], pal, d.get("kicker", "教材原文"))
+
+    text = d["text"]
+    marks = d.get("marks", [])[:3]
+    circles = "①②③"
+
+    # 切段：偶数段普通、奇数段标画（按 phrase 出现顺序切）
+    segs, cursor = [], 0
+    for i, m in enumerate(marks):
+        pos = text.find(m["phrase"], cursor)
+        if pos < 0:
+            continue
+        if pos > cursor:
+            segs.append((text[cursor:pos], None))
+        segs.append((m["phrase"], i))
+        cursor = pos + len(m["phrase"])
+    if cursor < len(text):
+        segs.append((text[cursor:], None))
+
+    size = max(d.get("size", 28), SIZE["small"])
+    spacing = d.get("spacing", 1.55)
+    plain = "".join((circles[i] if i is not None else "") + t for t, i in segs)
+    h = dk.text_height_in(plain, CONTENT_W - 0.1, size, FONT, False, spacing) + 0.12
+
+    top = CONTENT_TOP + 0.04
+    box = s.shapes.add_textbox(dk.Inches(MARGIN), dk.Inches(top),
+                               dk.Inches(CONTENT_W), dk.Inches(h))
+    tf = box.text_frame
+    tf.word_wrap = True
+    tf.auto_size = None
+    tf.margin_left = tf.margin_right = dk.Inches(0.02)
+    tf.margin_top = tf.margin_bottom = dk.Inches(0.04)
+    para = tf.paragraphs[0]
+    para.line_spacing = spacing
+    para.space_before = dk.Pt(0)
+    for t, idx in segs:
+        if idx is not None:
+            num = para.add_run()
+            num.text = circles[idx]
+            dk.set_font(num, FONT, size, True, pal["accent"])
+        run = para.add_run()
+        run.text = t
+        if idx is not None:
+            dk.set_font(run, FONT, size, False, pal["accent"])
+            run.font.underline = True
+        else:
+            dk.set_font(run, FONT, size, False, pal["ink"])
+
+    # 图例：三列，与标画编号一一对应
+    y = top + h + 0.22
+    if marks:
+        col_w = CONTENT_W / 3
+        for i, m in enumerate(marks):
+            _text(s, f"{circles[i]} {m['label']}", MARGIN + i * col_w, y, col_w - 0.2,
+                  _lh(SIZE["small"]) + 0.06, SIZE["small"], pal, color=pal["accent"])
+        y += _lh(SIZE["small"]) + 0.16
+
+    if d.get("source"):
+        _rule(s, pal, MARGIN, y, CONTENT_W, 0.02)
+        _text(s, d["source"], MARGIN, y + 0.10, CONTENT_W,
+              _block_h(d["source"], CONTENT_W, SIZE["small"]), SIZE["small"],
+              pal, color=pal["muted"])
+    return s
+
+
 def slide_columns(prs, d, pal, ctx):
     """三栏并列：结构梳理 / 对比。可加一句 summary 收束，避免下半页空荡。"""
     s = dk.add_slide(prs)
@@ -404,6 +477,7 @@ BUILDERS = {
     "rows": slide_rows,
     "hints": slide_hints,
     "read": slide_read,
+    "original": slide_original,
     "columns": slide_columns,
     "table": slide_table,
     "ask": slide_ask,

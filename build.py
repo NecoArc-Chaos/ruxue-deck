@@ -27,6 +27,7 @@ REQUIRED = {
     "rows": ["title", "items"],
     "hints": ["title", "items"],
     "read": ["title", "text"],
+    "original": ["title", "text"],
     "columns": ["title", "columns"],
     "table": ["title", "header", "rows"],
     "ask": ["title", "questions"],
@@ -57,6 +58,13 @@ def validate(spec: dict) -> None:
             field, cap = LIMITS[kind]
             if len(d[field]) > cap:
                 raise SpecError(f"第 {i} 页（{kind}）：{field} 最多 {cap} 条，现有 {len(d[field])} 条，请拆成两页")
+        if kind == "original":
+            for j, m in enumerate(d.get("marks", []), 1):
+                for f in ("phrase", "label"):
+                    if not m.get(f):
+                        raise SpecError(f"第 {i} 页第 {j} 个标画：缺少 {f}")
+                if m["phrase"] not in d["text"]:
+                    raise SpecError(f"第 {i} 页第 {j} 个标画：原文里找不到「{m['phrase']}」，请逐字核对")
         if kind == "read":
             for j, g in enumerate(d.get("gloss", []), 1):
                 for f in ("key", "text"):
@@ -82,7 +90,7 @@ def _text_len(d: dict) -> int:
     """一页里真正会上屏的字数（不含字段名）。"""
     total = 0
     for k, v in d.items():
-        if k == "type":
+        if k in ("type", "notes"):     # notes 不上屏，不计入单页字数
             continue
         if isinstance(v, str):
             total += len(v)

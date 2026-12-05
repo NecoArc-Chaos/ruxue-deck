@@ -102,6 +102,18 @@ class BuildTest(unittest.TestCase):
             prs.save(path)
             self.assertEqual(dk.qa(path, min_pt=theme.MIN_PT), [])
 
+    def test_notes_are_written(self):
+        spec = {"slides": [{"type": "cover", "title": "测试", "notes": "备注内容"}]}
+        prs = dk.new_deck(theme.W, theme.H)
+        theme.render(prs, spec)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "notes.pptx"
+            prs.save(path)
+            from pptx import Presentation
+            slide = Presentation(str(path)).slides[0]
+            self.assertTrue(slide.has_notes_slide)
+            self.assertEqual(slide.notes_slide.notes_text_frame.text, "备注内容")
+
     def test_unknown_palette(self):
         with self.assertRaises(ValueError):
             theme.palette({"palette": "rainbow"})

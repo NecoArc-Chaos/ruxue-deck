@@ -83,7 +83,9 @@ JSON 里每页写一个 `type`，八种够用：
 7. `ask` 留三个问题
 8. `end` 一句收束 + 下节预告
 
-`content/quanxue.json` 是《劝学》的完整成品，可以直接改名改成别的课文。
+`content/quanxue.json` 是《劝学》的完整成品；`content/ruxue.json` 是本次的
+《论语》十二章·《大学之道》·《人皆有不忍人之心》三篇综合稿（9 页 / 约 6 分 40 秒，
+配套讲稿见 [docs/讲稿-儒学三篇.md](docs/讲稿-儒学三篇.md)）。
 
 ![学习提示](docs/assets/hints.png)
 

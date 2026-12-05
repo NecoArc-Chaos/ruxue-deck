@@ -271,7 +271,11 @@ def slide_columns(prs, d, pal, ctx):
 
     block = max(0.46 + _block_h(c["title"], col_w, SIZE["lead"], bold=True) + 0.20
                 + _block_h(c["text"], col_w, SIZE["body"]) for c in cols)
-    top = CONTENT_TOP + max(0.10, (bottom - CONTENT_TOP - block) * 0.45)
+    # 内容多时不许压到底部归纳句：先压缩标题与正文间距，再贴底，最差也让 qa 报溢出
+    lead_gap = 0.20 if block + 0.30 <= bottom - CONTENT_TOP else 0.10
+    block = block - 0.20 + lead_gap
+    top = CONTENT_TOP + max(0.06, min((bottom - CONTENT_TOP - block) * 0.45,
+                                      bottom - CONTENT_TOP - block))
     for i, c in enumerate(cols):
         x = MARGIN + i * (col_w + gap)
         _text(s, c.get("label", f"0{i + 1}"), x, top, col_w, _lh(SIZE["small"]) + 0.06,
@@ -279,7 +283,7 @@ def slide_columns(prs, d, pal, ctx):
         _text(s, c["title"], x, top + 0.46, col_w,
               _block_h(c["title"], col_w, SIZE["lead"], bold=True), SIZE["lead"], pal, bold=True)
         _rule(s, pal, x, top + 1.06, col_w, 0.03)
-        _text(s, c["text"], x, top + 1.30, col_w,
+        _text(s, c["text"], x, top + 1.06 + lead_gap, col_w,
               _block_h(c["text"], col_w, SIZE["body"]), SIZE["body"], pal, color=pal["muted"])
 
     if summary:
@@ -375,4 +379,7 @@ def render(prs, spec: dict):
         s = BUILDERS[kind](prs, d, pal, {"page": i, "total": len(slides), "meta": meta})
         if kind not in ("cover", "end"):
             _footer(s, pal, i, len(slides), meta.get("title", ""))
+        if d.get("notes"):
+            # 演讲者备注：放映时在「演示者视图」里可见，观众看不到
+            s.notes_slide.notes_text_frame.text = str(d["notes"])
     return prs

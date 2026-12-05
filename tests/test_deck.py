@@ -114,6 +114,32 @@ class BuildTest(unittest.TestCase):
             self.assertTrue(slide.has_notes_slide)
             self.assertEqual(slide.notes_slide.notes_text_frame.text, "备注内容")
 
+    def test_original_marks_require_exact_phrase(self):
+        ok = {"slides": [{"type": "original", "title": "原文", "text": "研习中，注意论述之巧。",
+                          "marks": [{"phrase": "论述之巧", "label": "巧"}]}]}
+        build.validate(ok)
+        bad = {"slides": [{"type": "original", "title": "原文", "text": "研习中，注意论述之巧。",
+                           "marks": [{"phrase": "论述巧妙", "label": "巧"}]}]}
+        with self.assertRaises(build.SpecError):
+            build.validate(bad)
+
+    def test_original_renders_with_underline(self):
+        spec = {"palette": "ink", "slides": [{
+            "type": "original", "title": "课本上是这样写的",
+            "text": "研习中，注意这些经典篇章在论述道理方面的巧妙之处；思考作用。",
+            "marks": [{"phrase": "注意这些经典篇章在论述道理方面的巧妙之处", "label": "论述之巧"}]}]}
+        prs = dk.new_deck(theme.W, theme.H)
+        theme.render(prs, spec)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "orig.pptx"
+            prs.save(path)
+            self.assertEqual([str(i) for i in dk.qa(path, min_pt=theme.MIN_PT)], [])
+            from pptx import Presentation
+            runs = [r for sh in Presentation(str(path)).slides[0].shapes
+                    for r in dk.iter_runs(sh) if r.font.underline]
+            self.assertEqual(len(runs), 1)
+            self.assertIn("巧妙之处", runs[0].text)
+
     def test_unknown_palette(self):
         with self.assertRaises(ValueError):
             theme.palette({"palette": "rainbow"})

@@ -21,6 +21,7 @@
 | --- | --- |
 | `out/ruxue.pptx` | 成品，可直接投屏 |
 | `out/preview/slide-01~12.png` | 逐页预览图，改完先看这个 |
+| `out/preview-sheet.png` | 12 页缩略总览，一张图看完整套 |
 | `docs/讲稿-儒学三篇.md` | **逐页口播稿**，含计时、停顿、动作提示 |
 | `content/ruxue.json` | 全部内容的唯一来源，改这里重跑即可 |
 
@@ -29,6 +30,32 @@
 ```bash
 pip install -r requirements.txt
 python build.py content/ruxue.json --render
+```
+
+---
+
+## 每次推送自动发预览版
+
+推一次 `main`，CI 就跑一遍构建，把成品发成一个**滚动预发布版本**，地址固定：
+
+**https://github.com/NecoArc-Chaos/ruxue-deck/releases/tag/preview**
+
+| 附件 | 用途 |
+| --- | --- |
+| `ruxue.pptx` | 直接投屏，备注里有讲稿提示 |
+| `ruxue.pdf` | 教室电脑没装字体时用这个 |
+| `preview-sheet.png` | 12 页缩略总览，一张图看完整套版式 |
+| `preview-pages.zip` | 逐页 PNG，手机上也能翻 |
+
+同一个 tag `preview` 每次覆盖，链接恒定——分享时只贴这一个地址，不用每次换。
+Release 说明由 `out/*.report.json` 自动生成，列出页数、单页字数、每页版式与标题，
+所以「这次改了什么」看一眼说明就知道了。
+
+本地等效命令：
+
+```bash
+make pack       # 出缩略总览 + 逐页图包 + release-notes.md
+make release    # 再推到同一个 preview 版本（需要 gh 已登录）
 ```
 
 ---
@@ -178,11 +205,11 @@ python build.py content/ruxue.json --render
 ├── theme.py                  # 九种版式 + 字号阶梯 + 配色
 ├── deckkit.py                # 度量 / 生成 / 质检
 ├── build.py                  # JSON → PPTX + 校验
-├── bin/                      # new-deck / ppt2png / ppt2pdf / ppt-doctor
+├── bin/                      # new-deck / ppt2png / preview-sheet / release-notes / publish-preview
 ├── docs/讲稿-儒学三篇.md      # 逐页口播稿
 ├── docs/内容格式.md           # 字段全表
 ├── docs/版式规范.md           # 24pt 的来源、边距、配色
-└── tests/                    # 21 项回归测试
+└── tests/                    # 23 项回归测试
 ```
 
 ---

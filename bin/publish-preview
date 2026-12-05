@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# 把 out/ 里的成品发成 GitHub Release（滚动 tag，每次推送覆盖同一版）
+# 用法: bin/publish-preview [--repo owner/name] [--tag preview] [--notes 文件]
+# 依赖: gh（已登录，或 CI 里的 GITHUB_TOKEN）
+set -euo pipefail
+
+REPO=""; TAG="preview"; NOTES=""; TITLE=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --repo)  REPO="$2"; shift 2 ;;
+    --tag)   TAG="$2"; shift 2 ;;
+    --notes) NOTES="$2"; shift 2 ;;
+    --title) TITLE="$2"; shift 2 ;;
+    *) echo "未知参数 $1" >&2; exit 2 ;;
+  esac
+done
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+OUT="$ROOT/out"
+command -v gh >/dev/null || { echo "需要 gh（GitHub CLI）" >&2; exit 1; }
+[ -d "$OUT" ] || { echo "$OUT 不存在，先跑 build.py --render" >&2; exit 1; }
+
+# 资产：成品 + PDF + 缩略总览 + 逐页图压缩包
+assets=()
+for f in "$OUT"/*.pptx "$OUT"/*.pdf "$OUT"/preview-sheet*.png "$OUT"/preview-pages.zip; do
+  [ -f "$f" ] && assets+=("$f")
+done
+[ ${#assets[@]} -gt 0 ] || { echo "$OUT 里没有可发布的文件" >&2; exit 1; }
+
+repo_args=(); [ -n "$REPO" ] && repo_args=(--repo "$REPO")
+notes_args=(); [ -n "$NOTES" ] && [ -f "$NOTES" ] && notes_args=(--notes-file "$NOTES")
+[ ${#notes_args[@]} -gt 0 ] || notes_args=(--notes "由 main 分支自动构建的预览版。")
+
+# 短 SHA：CI 里有 GITHUB_SHA，本地就取 git
+sha="${GITHUB_SHA:-$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo local)}"
+sha="${sha:0:7}"
+[ -n "$TITLE" ] || TITLE="预览版 · ${sha}"
+
+if gh release view "$TAG" "${repo_args[@]}" >/dev/null 2>&1; then
+  echo "更新已有 release：$TAG"
+  gh release edit "$TAG" "${repo_args[@]}" --title "$TITLE" "${notes_args[@]}"
+  gh release upload "$TAG" "${repo_args[@]}" "${assets[@]}" --clobber
+else
+  echo "新建 release：$TAG"
+  gh release create "$TAG" "${repo_args[@]}" --title "$TITLE" --prerelease \
+    "${notes_args[@]}" "${assets[@]}"
+fi
+
+gh release view "$TAG" "${repo_args[@]}" --json url,tagName,assets \
+  --jq '"\(.url)\n" + ([.assets[] | "  \(.name)  \(.size) 字节"] | join("\n"))'

@@ -205,5 +205,26 @@ class MeasureTest(unittest.TestCase):
         self.assertGreater(two, one)
 
 
+class ReportTest(unittest.TestCase):
+    """发布用的 report.json：Release 说明全靠它，格式不能漂。"""
+
+    def test_report_matches_spec(self):
+        spec = load("_template.json")
+        rep = build.report(spec, Path("out/_template.pptx"))
+        self.assertEqual(len(rep["pages"]), len(spec["slides"]))
+        self.assertEqual([p["n"] for p in rep["pages"]], list(range(1, len(spec["slides"]) + 1)))
+        self.assertEqual(rep["title"], spec["meta"]["title"])
+        lo, hi = rep["chars"]
+        self.assertLessEqual(lo, hi)
+        self.assertEqual(rep["pt"], [theme.MIN_PT, max(theme.SIZE.values())])
+        self.assertEqual(len(rep["checks"]), 6)
+
+    def test_page_titles_are_non_empty(self):
+        # 封面用 title，其余页面也必须有可读的标题，否则 Release 说明里就是空行
+        rep = build.report(load("_template.json"), Path("out/x.pptx"))
+        for p in rep["pages"]:
+            self.assertTrue(p["title"].strip(), f"第 {p['n']} 页没有标题")
+
+
 if __name__ == "__main__":
     unittest.main()

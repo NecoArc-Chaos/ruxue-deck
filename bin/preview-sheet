@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""preview-sheet — 把逐页 PNG 拼成一张缩略图，方便一眼看完整套版式。
+
+    bin/preview-sheet out/preview out/preview-sheet.png          # 默认 3 列
+    bin/preview-sheet out/preview sheet.png --cols 4 --width 520
+    bin/preview-sheet out/preview sheet.png --zip out/preview-pages.zip
+
+--zip 顺手把逐页图打成一个包（用标准库，不依赖系统的 zip 命令）。
+"""
+from __future__ import annotations
+
+import argparse
+import sys
+import zipfile
+from pathlib import Path
+
+from PIL import Image
+
+PAD = 12          # 格子间距（像素）
+BG = "#E8E5DC"    # 缩略图底色，和宣纸白区分开，才能看出页边界
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description="逐页 PNG → 一张缩略总览")
+    ap.add_argument("preview", help="逐页图目录（slide-*.png）")
+    ap.add_argument("out", help="输出 PNG 路径")
+    ap.add_argument("--cols", type=int, default=3, help="每行几张，默认 3")
+    ap.add_argument("--width", type=int, default=620, help="每格宽（像素），默认 620")
+    ap.add_argument("--zip", dest="zip_path", help="同时把逐页图打包成这个 zip")
+    args = ap.parse_args(argv)
+
+    files = sorted(Path(args.preview).glob("slide-*.png"),
+                   key=lambda p: int("".join(c for c in p.stem if c.isdigit()) or 0))
+    if not files:
+        print(f"{args.preview} 里没有 slide-*.png", file=sys.stderr)
+        return 1
+
+    first = Image.open(files[0])
+    ratio = first.height / first.width
+    cell_w = args.width
+    cell_h = round(cell_w * ratio)
+    cols = max(1, args.cols)
+    rows = (len(files) + cols - 1) // cols
+
+    W = cols * cell_w + (cols + 1) * PAD
+    H = rows * cell_h + (rows + 1) * PAD
+    sheet = Image.new("RGB", (W, H), BG)
+    for i, f in enumerate(files):
+        im = Image.open(f).convert("RGB").resize((cell_w, cell_h), Image.LANCZOS)
+        x = PAD + (i % cols) * (cell_w + PAD)
+        y = PAD + (i // cols) * (cell_h + PAD)
+        sheet.paste(im, (x, y))
+
+    Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+    sheet.save(args.out, optimize=True)
+    print(f"{args.out}（{len(files)} 页，{W}×{H}）")
+
+    if args.zip_path:
+        zp = Path(args.zip_path)
+        zp.parent.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED) as z:
+            for f in files:
+                z.write(f, f"{Path(args.preview).name}/{f.name}")
+        print(f"{zp}（{len(files)} 张，{zp.stat().st_size / 1024 / 1024:.1f} MB）")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

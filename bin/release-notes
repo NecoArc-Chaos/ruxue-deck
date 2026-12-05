@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""release-notes — 把 out/*.report.json 拼成 Release 的 Markdown 说明。
+
+    bin/release-notes out/*.report.json > out/notes.md
+
+只读 build.py 写下的 report.json，不碰 pptx，所以 CI 里几十毫秒就能出说明。
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+PALETTE = {"paper": "宣纸白", "ink": "墨底"}
+KIND = {
+    "cover": "封面", "quote": "名句", "rows": "问答", "hints": "交卷",
+    "read": "精读", "original": "教材原文", "chain": "行文逻辑",
+    "columns": "三栏", "table": "表格", "ask": "讨论", "end": "结尾",
+}
+
+
+def one(rep: dict) -> list[str]:
+    lo, hi = rep["chars"]
+    pt_lo, pt_hi = rep["pt"]
+    pal = PALETTE.get(rep.get("palette", "paper"), rep.get("palette"))
+    out = [
+        f"## {rep['title']}",
+        "",
+        f"`{rep['file']}` · {len(rep['pages'])} 页 · 单页 {lo}–{hi} 字 · "
+        f"字号 {pt_lo}–{pt_hi}pt · {pal}",
+        "",
+        "| # | 版式 | 页面 | 字数 |",
+        "| --- | --- | --- | --- |",
+    ]
+    for p in rep["pages"]:
+        title = (p["title"] or "").replace("|", "\\|")
+        out.append(f"| {p['n']} | {KIND.get(p['type'], p['type'])} | {title} | {p['chars']} |")
+    checks = "、".join(rep.get("checks", []))
+    out += ["", f"自检六项全过：{checks}。", ""]
+    return out
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description="report.json → Release 说明")
+    ap.add_argument("reports", nargs="+", help="out/*.report.json")
+    ap.add_argument("--repo", default="", help="仓库地址，写进下载说明")
+    args = ap.parse_args(argv)
+
+    reps = []
+    for f in args.reports:
+        try:
+            reps.append(json.loads(Path(f).read_text(encoding="utf-8")))
+        except (OSError, json.JSONDecodeError) as e:
+            print(f"跳过 {f}：{e}", file=sys.stderr)
+
+    if not reps:
+        print("没有任何可用的 report.json", file=sys.stderr)
+        return 1
+
+    now = datetime.now(timezone.utc).astimezone().strftime("%Y-%m-%d %H:%M")
+    lines = [f"> 构建于 {now}，来自 `main` 的最新一次推送。", ""]
+    for rep in reps:
+        lines += one(rep)
+
+    lines += [
+        "---",
+        "",
+        "**怎么用**",
+        "",
+        "1. 下载 `.pptx` 直接放映（备注里有讲稿提示）；",
+        "2. 怕教室电脑没装字体，就用 `.pdf`；",
+        "3. `preview-pages.zip` 是逐页 PNG，手机上也能翻；",
+        "4. `preview-sheet.png` 是一张缩略总览，投稿 / 交作业时贴这张最省事。",
+        "",
+        "> 这是每次推送自动覆盖的滚动预览版，tag 固定为 `preview`，不是正式版本。",
+    ]
+    print("\n".join(lines))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

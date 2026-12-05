@@ -56,3 +56,8 @@ python build.py content/赤壁赋.json --render
 ## 交付
 
 回复里给三样：`.pptx` 路径、预览图（至少封面 + 学习提示页）、页数与预计时长。
+
+## 发布
+
+推 `main` 会自动覆盖生成预发布版（tag `preview`，地址固定）：成品 pptx / PDF / 缩略总览 / 逐页图包。
+说明文字全部来自 `build.py` 写下的 `out/*.report.json`——不要手改 Release，也不要提交 `out/`。

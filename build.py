@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -118,6 +119,29 @@ def summarize(spec: dict) -> str:
             f"字号 {theme.MIN_PT}–{max(sizes)}pt")
 
 
+def report(spec: dict, path: Path) -> dict:
+    """生成一份机器可读的交付摘要，供 Release 说明与页面清单使用。"""
+    slides = spec["slides"]
+    pages = []
+    for i, d in enumerate(slides, 1):
+        pages.append({
+            "n": i,
+            "type": d.get("type"),
+            "title": d.get("title") or d.get("subtitle") or d.get("kicker") or "",
+            "chars": _text_len(d),
+        })
+    chars = [p["chars"] for p in pages]
+    return {
+        "title": spec.get("meta", {}).get("title") or path.stem,
+        "file": path.name,
+        "palette": spec.get("palette", "paper"),
+        "pages": pages,
+        "chars": [min(chars), max(chars)],
+        "pt": [theme.MIN_PT, max(theme.SIZE.values())],
+        "checks": ["越界", "文字溢出", "表格溢出", "字号过小", "文字过密", "压页脚"],
+    }
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="生成高中语文课前演讲 PPT")
     ap.add_argument("content", help="内容 JSON 路径")
@@ -165,6 +189,10 @@ def main(argv=None) -> int:
     print(f"  ✓ 自检通过：无越界、无溢出、不压页脚、字号均 ≥{theme.MIN_PT}pt、单页 ≤{theme.MAX_CHARS} 字")
     print(f"  → {path}")
 
+    # 交付摘要：Release 说明与页面清单都读它，避免 CI 里再解析终端输出
+    (outdir / f"{stem}.report.json").write_text(
+        json.dumps(report(spec, path), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
     if args.render:
         r = subprocess.run([str(ROOT / "bin" / "ppt2png"), str(path), str(outdir / "preview"), str(args.dpi)],
                            capture_output=True, text=True)
@@ -173,6 +201,9 @@ def main(argv=None) -> int:
             return 1
         n = len(list((outdir / "preview").glob("slide-*.png")))
         print(f"  → {outdir / 'preview'}（{n} 张预览图）")
+        # PDF 挪到 out/ 根目录，和 pptx 并排，方便随 Release 一起发
+        for pdf in (outdir / "preview").glob("*.pdf"):
+            shutil.move(str(pdf), str(outdir / pdf.name))
     return 0
 
 

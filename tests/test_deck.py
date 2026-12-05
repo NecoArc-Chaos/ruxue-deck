@@ -159,6 +159,35 @@ class BuildTest(unittest.TestCase):
         with self.assertRaises(build.SpecError):
             build.validate(spec)
 
+    def test_table_row_height_follows_content(self):
+        # 单行短文本不该被撑成两行高度；长文本该自己长高，且不超内容区
+        spec = {"palette": "ink", "slides": [
+            {"type": "table", "title": "短", "header": ["A", "B"],
+             "rows": [["甲", "乙"], ["丙", "丁"]]},
+            {"type": "table", "title": "长", "header": ["A", "B"],
+             "lead": "一句背景说明。",
+             "rows": [["很长的文字" * 6, "另一段很长的文字" * 6]]},
+        ]}
+        prs = dk.new_deck(theme.W, theme.H)
+        theme.render(prs, spec)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "tbl.pptx"
+            prs.save(path)
+            self.assertEqual([str(i) for i in dk.qa(path, min_pt=theme.MIN_PT)], [])
+
+    def test_qa_detects_table_overflow(self):
+        # 手动造一个行高过小的表格，qa 应报「表格溢出」
+        prs = dk.new_deck(theme.W, theme.H)
+        s = dk.add_slide(prs)
+        shape = dk.add_table(s, [["表头"], ["很长很长的一段文字，一行绝对放不下，必须报错"]],
+                             0.95, 1.8, 5.0, 0.5, size=24)
+        shape.table.rows[1].height = dk.Inches(0.4)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "bad-tbl.pptx"
+            prs.save(path)
+            issues = dk.qa(path, min_pt=theme.MIN_PT)
+            self.assertTrue(any(i.kind == "表格溢出" for i in issues), issues)
+
     def test_unknown_palette(self):
         with self.assertRaises(ValueError):
             theme.palette({"palette": "rainbow"})

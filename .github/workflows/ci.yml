@@ -50,7 +50,8 @@ jobs:
   # 下载地址固定不变，拿到链接就能直接投。
   release:
     needs: build
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # PR 只跑测试不发版；main 推送、手动触发都发
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -51,6 +51,8 @@ python build.py content/ruxue.json --render
 Release 说明由 `out/*.report.json` 自动生成，列出页数、单页字数、每页版式与标题，
 所以「这次改了什么」看一眼说明就知道了。
 
+PR 只跑测试不发版；也可以在 Actions 页面手动触发（Run workflow），同样会覆盖这个版本。
+
 本地等效命令：
 
 ```bash

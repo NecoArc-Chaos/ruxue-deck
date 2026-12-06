@@ -55,6 +55,10 @@ PALETTES = {
 }
 FONT = "Noto Sans CJK SC"
 
+# 三层标画用的三档强调色：朱砂 / 靛青 / 苔绿。
+# 只在「原文分层标画」一页出现，其它页面仍只用 accent 一个强调色。
+LAYER_COLORS = ("9E2B25", "2C4A6B", "4C6247")
+
 
 def palette(spec: dict) -> dict:
     name = spec.get("palette", "paper")
@@ -294,16 +298,114 @@ def slide_hints(prs, d, pal, ctx):
     return s
 
 
+def _run_para(tf, segs, size, pal, spacing, colors=None, first=False):
+    """把 [(文字, 是否高亮, 序号)] 写进一个段落；高亮段加粗上色并画下划线。"""
+    p = tf.paragraphs[0] if first else tf.add_paragraph()
+    p.line_spacing = spacing
+    p.space_before = dk.Pt(0)
+    for text, hot, idx in segs:
+        run = p.add_run()
+        run.text = text
+        if hot:
+            color = (colors or LAYER_COLORS)[idx % len(colors or LAYER_COLORS)]
+            dk.set_font(run, FONT, size, True, color)
+            run.font.underline = True
+        else:
+            dk.set_font(run, FONT, size, False, pal["ink"])
+    return p
+
+
+def _slide_original_stack(s, d, pal):
+    """分层标画：原文按「；」拆成三层，每层一行，左侧 ①②③，关键词组上色加下划线。
+
+    三层用的是同一段原文，一个字没删（build.py 已校验 marks 是 text 的子串），
+    只是换了排法：从「一大段里划三处」改成「三行各划一处」，讲的时候手指能落到行上。
+
+    纵向是「先量后排」：先按行距/行间算总高，放不下就依次收紧（行距 1.30→1.12、
+    行间 0.20→0.10），仍放不下才交给 qa 报错——绝不让底部过渡句压到页脚。
+    """
+    marks = d.get("marks", [])[:3]
+    size = d.get("size", SIZE["body"])
+
+    # 原文按分号切句：每一层正好是一个分句
+    clauses = [c + "；" for c in d["text"].split("；")[:-1]] + [d["text"].split("；")[-1]]
+    clauses = [c.strip() for c in clauses if c.strip()]
+    lead = d.get("lead", "")
+    if lead and clauses and clauses[0].startswith(lead):
+        clauses[0] = clauses[0][len(lead):].strip()
+
+    top = CONTENT_TOP + 0.04
+    if d.get("subtitle"):
+        sub_h = _block_h(d["subtitle"], CONTENT_W, SIZE["lead"])
+        _text(s, d["subtitle"], MARGIN, top, CONTENT_W, sub_h, SIZE["lead"],
+              pal, color=pal["accent"])
+        top += sub_h + 0.18
+    if lead:
+        _text(s, lead, MARGIN, top, CONTENT_W, _lh(SIZE["body"]) + 0.06, SIZE["body"],
+              pal, color=pal["muted"])
+        top += _lh(SIZE["body"]) + 0.16
+
+    num_w, gap = 0.46, 0.30
+    body_w = CONTENT_W - num_w - gap
+
+    # 每层切成 [(文字, 是否高亮, 序号)]
+    layers = []
+    for i, clause in enumerate(clauses):
+        phrase = marks[i]["phrase"] if i < len(marks) else ""
+        pos = clause.find(phrase) if phrase else -1
+        if pos >= 0:
+            layers.append([(clause[:pos], False, i), (phrase, True, i),
+                           (clause[pos + len(phrase):], False, i)])
+        else:
+            layers.append([(clause, False, i)])
+
+    bottom = FOOTER_TOP - 0.14
+    sum_h = _block_h(d["summary"], CONTENT_W, SIZE["body"]) + 0.24 if d.get("summary") else 0.0
+
+    def plan(spacing, row_gap):
+        hs = [dk.text_height_in("".join(t for t, _, _ in segs), body_w - 0.06,
+                                size, FONT, False, spacing) + 0.08 for segs in layers]
+        return hs, sum(hs) + row_gap * (len(hs) - 1) + sum_h
+
+    spacing, row_gap = d.get("spacing", 1.30), d.get("row_gap", 0.20)
+    hs, need = plan(spacing, row_gap)
+    for sp, rg in ((spacing, row_gap), (1.22, 0.16), (1.14, 0.12), (1.10, 0.10)):
+        hs, need = plan(sp, rg)
+        if need <= bottom - top:
+            spacing, row_gap = sp, rg
+            break
+
+    y = top
+    for i, segs in enumerate(layers):
+        _text(s, "①②③"[i], MARGIN, y + 0.02, num_w, _lh(size) + 0.06, size,
+              pal, color=LAYER_COLORS[i % 3], bold=True)
+        box = s.shapes.add_textbox(dk.Inches(MARGIN + num_w + gap), dk.Inches(y),
+                                   dk.Inches(body_w), dk.Inches(hs[i]))
+        tf = box.text_frame
+        tf.word_wrap = True
+        tf.auto_size = None
+        tf.margin_left = tf.margin_right = dk.Inches(0.02)
+        tf.margin_top = tf.margin_bottom = dk.Inches(0.04)
+        _run_para(tf, segs, size, pal, spacing, first=True)
+        y += hs[i] + row_gap
+    return y - row_gap
+
+
 def slide_original(prs, d, pal, ctx):
-    """教材原文页：整段原文照录，关键词组加朱砂下划线并编号，底部给图例。
+    """教材原文页：整段原文照录，关键词组加下划线并编号，底部给图例。
 
     marks 里每条 {"phrase": 原文片段, "label": 图例短语}：
     phrase 必须是 text 的子串（build.py 会校验），渲染时自动加 ①②③ 并在页底列出。
-    summary 可选：一句过渡话，单独加朱砂短线放在图例之下，不与原文混排。
+    summary 可选：一句过渡话，单独加短线放在图例之下，不与原文混排。
+    layout = "stack" 时按「；」拆成三行分层展示（三层各用一种强调色）。
     """
     s = dk.add_slide(prs)
     _bg(s, pal)
     _header(s, d["title"], pal, d.get("kicker", "教材原文"))
+
+    if d.get("layout") == "stack":
+        y = _slide_original_stack(s, d, pal)
+        return _original_tail(s, d, pal, y, flow=True)
 
     text = d["text"]
     marks = d.get("marks", [])[:3]
@@ -351,8 +453,19 @@ def slide_original(prs, d, pal, ctx):
         else:
             dk.set_font(run, FONT, size, False, pal["ink"])
 
-    # 图例：三列，与标画编号一一对应
-    y = top + h + 0.22
+    return _original_tail(s, d, pal, top + h + 0.22)
+
+
+def _original_tail(s, d, pal, y, flow=False):
+    """原文页下半部分：图例 / 过渡句 / 出处。
+
+    flow=True（分层排法）时 y 是正文最后一行的下沿，接着往下排；
+    否则 y 是图例起点，过渡句贴页脚上沿放。
+    """
+    circles = "①②③"
+    marks = d.get("marks", [])[:3]
+    if not d.get("legend", True):      # 分层排法三行已各带编号，不再重复图例
+        marks = []
     if marks:
         col_w = CONTENT_W / 3
         for i, m in enumerate(marks):
@@ -361,10 +474,10 @@ def slide_original(prs, d, pal, ctx):
         y += _lh(SIZE["small"]) + 0.16
 
     if d.get("summary"):
-        # 过渡句贴底放：从页脚上沿往上量，正文再长也不会把它推到页脚下面
         sh = _block_h(d["summary"], CONTENT_W, SIZE["body"])
-        sum_y = FOOTER_TOP - 0.16 - sh
-        _rule(s, pal, MARGIN, sum_y - 0.28, CONTENT_W, 0.02, pal["accent"])
+        # 分层排法接着正文往下排；整段排法则贴底，正文再长也不会推过页脚
+        sum_y = y + 0.30 if flow else FOOTER_TOP - 0.16 - sh
+        _rule(s, pal, MARGIN, sum_y - 0.24, CONTENT_W, 0.02, pal["accent"])
         _text(s, d["summary"], MARGIN, sum_y, CONTENT_W, sh, SIZE["body"],
               pal, color=pal["ink"])
         y = sum_y + sh
@@ -469,6 +582,7 @@ def slide_columns(prs, d, pal, ctx):
     n = len(cols)
     gap = 0.55
     col_w = (CONTENT_W - gap * (n - 1)) / n
+    body_size = d.get("body_size", SIZE["body"])
     summary = d.get("summary")
     # 归纳句先定位：从内容区下界往上量，正文块的下界再让出它的位置。
     # 这样 summary 写成一行还是两行，都不会压到页脚。
@@ -482,12 +596,15 @@ def slide_columns(prs, d, pal, ctx):
     # 标题可能折成两行：按最高的一栏量，短横线与正文才会横向对齐
     title_h = max(_block_h(c["title"], col_w, SIZE["lead"], bold=True) for c in cols)
     rule_y = 0.46 + title_h + 0.16
-    body_h = max(_block_h(c["text"], col_w, SIZE["body"]) for c in cols)
+    body_h = max(_block_h(c["text"], col_w, body_size) for c in cols)
     # 内容多时不许压到底部归纳句：先压缩横线与正文间距，再贴底
     lead_gap = 0.24 if CONTENT_TOP + rule_y + 0.10 + body_h + 0.30 <= bottom else 0.12
     block = rule_y + lead_gap + body_h
     top = CONTENT_TOP + max(0.06, min((bottom - CONTENT_TOP - block) * 0.45,
                                       bottom - CONTENT_TOP - block))
+    # 内容比预期高时，归纳句跟着内容走，不硬贴在页脚上（否则两栏会叠在一起）
+    if summary and top + block > sum_y - 0.10:
+        sum_y = top + block + 0.26
     for i, c in enumerate(cols):
         x = MARGIN + i * (col_w + gap)
         _text(s, c.get("label", f"0{i + 1}"), x, top, col_w, _lh(SIZE["small"]) + 0.06,
@@ -495,7 +612,7 @@ def slide_columns(prs, d, pal, ctx):
         _text(s, c["title"], x, top + 0.46, col_w, title_h, SIZE["lead"], pal, bold=True)
         _rule(s, pal, x, top + rule_y, col_w, 0.03)
         _text(s, c["text"], x, top + rule_y + lead_gap, col_w, body_h,
-              SIZE["body"], pal, color=pal["muted"])
+              body_size, pal, color=pal["muted"])
 
     if summary:
         _rule(s, pal, MARGIN, sum_y, CONTENT_W, 0.02, pal["accent"])
@@ -574,7 +691,15 @@ def slide_table(prs, d, pal, ctx):
         return h + pad
 
     heights = [need(header)] + [need(r) for r in rows]
-    avail = CONTENT_BOTTOM - top
+    bottom = CONTENT_BOTTOM
+    summary = d.get("summary")
+    if summary:                                  # 底部归纳句：先占位，表格再贴着它排
+        sh = _block_h(summary, CONTENT_W, SIZE["body"])
+        sum_y = FOOTER_TOP - 0.20 - sh
+        _rule(s, pal, MARGIN, sum_y - 0.26, CONTENT_W, 0.02, pal["accent"])
+        _text(s, summary, MARGIN, sum_y, CONTENT_W, sh, SIZE["body"], pal, color=pal["ink"])
+        bottom = sum_y - 0.32
+    avail = bottom - top
     if sum(heights) > avail:                     # 空间不够：等比压缩，压到最小行高为止
         k = avail / sum(heights)
         heights = [max(h * k, 0.52) for h in heights]
@@ -653,10 +778,19 @@ def slide_end(prs, d, pal, ctx):
     s = dk.add_slide(prs)
     _bg(s, pal)
     top = END_TOP
-    dk.add_bar(s, MARGIN, top, 0.14, END_BAR_H, pal["accent"])
-    _text(s, d.get("title", "谢谢"), MARGIN + 0.5, top - 0.05, CONTENT_W - 0.7,
-          _lh(SIZE["hero"]) + 0.12, SIZE["hero"], pal, bold=True)
-    y = top + _lh(SIZE["hero"]) + 0.30
+    title = d.get("title", "谢谢")
+    tw = CONTENT_W - 0.7
+    # 标题按宽度逐档缩字号（64→40），一行放得下就用它；仍放不下才允许折行
+    size = SIZE["hero"]
+    for cand in (SIZE["hero"], 56, 48, 44, 40):
+        if dk.text_width_in(title, cand, FONT, True) <= tw - 0.1:
+            size = cand
+            break
+    th = _block_h(title, tw, size, bold=True)
+    bar_h = max(END_BAR_H, th + 0.30)
+    dk.add_bar(s, MARGIN, top, 0.14, bar_h, pal["accent"])
+    _text(s, title, MARGIN + 0.5, top - 0.05, tw, th, size, pal, bold=True)
+    y = top + th + 0.28
     if d.get("text"):
         _text(s, d["text"], MARGIN + 0.5, y, CONTENT_W - 1.1,
               _block_h(d["text"], CONTENT_W - 1.1, SIZE["lead"]), SIZE["lead"], pal, color=pal["muted"])

@@ -172,6 +172,8 @@ def main(argv=None) -> int:
     ap.add_argument("--name", help="输出文件名（不含扩展名），默认取 JSON 文件名")
     ap.add_argument("--render", action="store_true", help="生成后渲染逐页 PNG 便于复核")
     ap.add_argument("--dpi", type=int, default=110)
+    ap.add_argument("--max-chars", type=int, default=theme.MAX_CHARS,
+                    help=f"单页字数上限，默认 {theme.MAX_CHARS}；短稿可放宽，字号仍不许降")
     ap.add_argument("--pages", default="",
                     help="只保留这些页码（1 起，按给定顺序出页，页脚总数随之重算），"
                          "如 --pages 1,2,7,11,4,13 出 5 分钟精简版")
@@ -217,7 +219,7 @@ def main(argv=None) -> int:
     prs.save(path)
 
     print(f"{spec.get('meta', {}).get('title', stem)} · {summarize(spec)}")
-    issues = dk.qa(path, min_pt=theme.MIN_PT, max_chars=theme.MAX_CHARS,
+    issues = dk.qa(path, min_pt=theme.MIN_PT, max_chars=args.max_chars,
                    footer_top=theme.FOOTER_TOP)
     if issues:
         print(f"\n自检未通过（{len(issues)} 项）：")
@@ -226,7 +228,7 @@ def main(argv=None) -> int:
         print("\n改内容：删字、拆页，或调整标题长度，不要调小字号。")
         return 1
 
-    print(f"  ✓ 自检通过：无越界、无溢出、不压页脚、字号均 ≥{theme.MIN_PT}pt、单页 ≤{theme.MAX_CHARS} 字")
+    print(f"  ✓ 自检通过：无越界、无溢出、不压页脚、字号均 ≥{theme.MIN_PT}pt、单页 ≤{args.max_chars} 字")
     print(f"  → {path}")
 
     # 交付摘要：Release 说明与页面清单都读它，避免 CI 里再解析终端输出

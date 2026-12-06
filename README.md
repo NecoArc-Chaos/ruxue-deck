@@ -20,7 +20,8 @@
 
 | 文件 | 说明 |
 | --- | --- |
-| `out/ruxue.pptx` | 成品，可直接投屏 |
+| `out/ruxue.pptx` | 10 页详版，可直接投屏 |
+| `out/5p/ruxue-5p.pptx` | **5 页 3.5 分钟版**，课前演讲默认用这个 |
 | `out/preview/slide-01~10.png` | 逐页预览图，改完先看这个 |
 | `out/preview-sheet.png` | 10 页缩略总览，一张图看完整套 |
 | `docs/讲稿-儒学三篇.md` | **逐页口播稿**，含计时、停顿、动作提示 |
@@ -59,6 +60,40 @@ PR 只跑测试不发版；也可以在 Actions 页面手动触发（Run workflo
 ```bash
 make pack       # 出缩略总览 + 逐页图包 + release-notes.md
 make release    # 再推到同一个 preview 版本（需要 gh 已登录）
+```
+
+---
+
+## 5 页版（3.5 分钟，最常用的那一版）
+
+4 页正文 + 1 页收束，只讲第 5 段的三个问题，不铺背景、不做细读：
+
+```bash
+make build5          # → out/5p/ruxue-5p.pptx，逐页图 out/5p/preview/
+```
+
+| # | 页面 | 一句话 |
+| --- | --- | --- |
+| 1 | 封面 | 道理，是怎样讲透的 |
+| 2 | ① 论述之巧 | 论语一句立规矩 / 大学层层往回退 / 孟子先排掉可能 |
+| 3 | ② 精神塑造 | 三个缺口：凭什么、怎么做、做到哪 |
+| 4 | ③ 今日启示 | 开口前换次位 / 遇事先往内看 |
+| 5 | 收束 | 把话说透，把根扎稳，把路铺远 |
+
+逐字口播稿见 [docs/讲稿-三重思考-5页.md](docs/讲稿-三重思考-5页.md)，约 800 字，实测 3 分 30 秒。
+
+![封面](docs/assets/s5p-cover.png)
+
+![论述之巧](docs/assets/s5p-1.png)
+
+![精神塑造](docs/assets/s5p-2.png)
+
+![今日启示](docs/assets/s5p-3.png)
+
+单页字数上限默认 220，短稿可以用 `--max-chars` 放宽（字号仍不许降）：
+
+```bash
+python build.py content/ruxue-5p.json --max-chars 260 --out out/5p --name ruxue-5p
 ```
 
 ---

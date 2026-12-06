@@ -469,22 +469,23 @@ def slide_columns(prs, d, pal, ctx):
     else:
         sum_h, sum_y, bottom = 0.0, 0.0, CONTENT_BOTTOM
 
-    block = max(0.46 + _block_h(c["title"], col_w, SIZE["lead"], bold=True) + 0.20
-                + _block_h(c["text"], col_w, SIZE["body"]) for c in cols)
-    # 内容多时不许压到底部归纳句：先压缩标题与正文间距，再贴底，最差也让 qa 报溢出
-    lead_gap = 0.20 if block + 0.30 <= bottom - CONTENT_TOP else 0.10
-    block = block - 0.20 + lead_gap
+    # 标题可能折成两行：按最高的一栏量，短横线与正文才会横向对齐
+    title_h = max(_block_h(c["title"], col_w, SIZE["lead"], bold=True) for c in cols)
+    rule_y = 0.46 + title_h + 0.16
+    body_h = max(_block_h(c["text"], col_w, SIZE["body"]) for c in cols)
+    # 内容多时不许压到底部归纳句：先压缩横线与正文间距，再贴底
+    lead_gap = 0.24 if CONTENT_TOP + rule_y + 0.10 + body_h + 0.30 <= bottom else 0.12
+    block = rule_y + lead_gap + body_h
     top = CONTENT_TOP + max(0.06, min((bottom - CONTENT_TOP - block) * 0.45,
                                       bottom - CONTENT_TOP - block))
     for i, c in enumerate(cols):
         x = MARGIN + i * (col_w + gap)
         _text(s, c.get("label", f"0{i + 1}"), x, top, col_w, _lh(SIZE["small"]) + 0.06,
               SIZE["small"], pal, color=pal["accent"], bold=True)
-        _text(s, c["title"], x, top + 0.46, col_w,
-              _block_h(c["title"], col_w, SIZE["lead"], bold=True), SIZE["lead"], pal, bold=True)
-        _rule(s, pal, x, top + 1.06, col_w, 0.03)
-        _text(s, c["text"], x, top + 1.06 + lead_gap, col_w,
-              _block_h(c["text"], col_w, SIZE["body"]), SIZE["body"], pal, color=pal["muted"])
+        _text(s, c["title"], x, top + 0.46, col_w, title_h, SIZE["lead"], pal, bold=True)
+        _rule(s, pal, x, top + rule_y, col_w, 0.03)
+        _text(s, c["text"], x, top + rule_y + lead_gap, col_w, body_h,
+              SIZE["body"], pal, color=pal["muted"])
 
     if summary:
         _rule(s, pal, MARGIN, sum_y, CONTENT_W, 0.02, pal["accent"])

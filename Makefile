@@ -3,10 +3,11 @@ DECK ?= content/ruxue.json
 NAME ?= $(basename $(notdir $(DECK)))
 TAG ?= preview
 
-.PHONY: help doctor test build build6 preview sheet pack all release clean
+.PHONY: help doctor test build build5 build6 preview sheet pack all release clean
 
 help:
 	@echo "make build    生成 $(DECK) 并自检"
+	@echo "make build5   生成 5 页 3.5 分钟版（三重思考）"
 	@echo "make build6   生成 6.5 分钟快闪版（7 页：框架 + ①②③ + 交卷记笔记页）"
 	@echo "make preview  生成 + 渲染逐页 PNG 到 out/preview/"
 	@echo "make sheet    把逐页图拼成一张缩略总览 out/preview-sheet.png"
@@ -26,6 +27,9 @@ test:
 
 build:
 	@$(PY) build.py $(DECK)
+
+build5:
+	@$(PY) build.py content/ruxue-5p.json --name ruxue-5p --max-chars 260 --out out/5p --render
 
 build6:
 	@$(PY) build.py $(DECK) --pages 1,2,4,5,8,9,10 --name $(NAME)-6min

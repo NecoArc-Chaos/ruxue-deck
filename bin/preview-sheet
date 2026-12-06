@@ -6,6 +6,7 @@
     bin/preview-sheet out/preview sheet.png --zip out/preview-pages.zip
 
 --zip 顺手把逐页图打成一个包（用标准库，不依赖系统的 zip 命令）。
+--long 另外出一张纵向长图：所有页竖排，手机上从上往下滑着看，适合贴进 Release。
 """
 from __future__ import annotations
 
@@ -20,6 +21,24 @@ PAD = 12          # 格子间距（像素）
 BG = "#E8E5DC"    # 缩略图底色，和宣纸白区分开，才能看出页边界
 
 
+def make_long(files, out, width: int = 1400) -> None:
+    """把各页竖排成一张长图：宽度统一，高度按 16:9 累加。
+
+    长图的用处是「一屏看不到全部、但一张图能看到全部」——手机上顺着滑，
+    比翻 10 个附件省事，Release 里贴这一张就够。
+    """
+    ims = [Image.open(f).convert("RGB") for f in files]
+    ratio = ims[0].height / ims[0].width
+    w, h = width, round(width * ratio)
+    H = len(ims) * h + (len(ims) + 1) * PAD
+    canvas = Image.new("RGB", (w + 2 * PAD, H), BG)
+    for i, im in enumerate(ims):
+        canvas.paste(im.resize((w, h), Image.LANCZOS), (PAD, PAD + i * (h + PAD)))
+    Path(out).parent.mkdir(parents=True, exist_ok=True)
+    canvas.save(out, optimize=True)
+    print(f"{out} 长图（{len(files)} 页，{canvas.width}×{canvas.height}）")
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="逐页 PNG → 一张缩略总览")
     ap.add_argument("preview", help="逐页图目录（slide-*.png）")
@@ -27,6 +46,9 @@ def main(argv=None) -> int:
     ap.add_argument("--cols", type=int, default=3, help="每行几张，默认 3")
     ap.add_argument("--width", type=int, default=620, help="每格宽（像素），默认 620")
     ap.add_argument("--zip", dest="zip_path", help="同时把逐页图打包成这个 zip")
+    ap.add_argument("--long", dest="long_path", help="同时输出一张纵向长图（各页竖排）")
+    ap.add_argument("--long-width", type=int, default=1400,
+                    help="长图宽度（像素），默认 1400；手机上放得开又不糊")
     args = ap.parse_args(argv)
 
     files = sorted(Path(args.preview).glob("slide-*.png"),
@@ -54,6 +76,9 @@ def main(argv=None) -> int:
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     sheet.save(args.out, optimize=True)
     print(f"{args.out}（{len(files)} 页，{W}×{H}）")
+
+    if args.long_path:
+        make_long(files, args.long_path, args.long_width)
 
     if args.zip_path:
         zp = Path(args.zip_path)

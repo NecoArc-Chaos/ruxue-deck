@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 PALETTE = {"paper": "宣纸白", "ink": "墨底"}
+DEFAULT_REPO = "NecoArc-Chaos/ruxue-deck"
 KIND = {
     "cover": "封面", "quote": "名句", "rows": "问答", "hints": "交卷",
     "read": "精读", "original": "教材原文", "chain": "行文逻辑",
@@ -21,12 +22,12 @@ KIND = {
 }
 
 
-def one(rep: dict) -> list[str]:
+def one(rep: dict, long_url: str = "") -> list[str]:
     lo, hi = rep["chars"]
     pt_lo, pt_hi = rep["pt"]
     pal = PALETTE.get(rep.get("palette", "paper"), rep.get("palette"))
     out = [
-        f"## {rep['title']}",
+        f"## {rep['title']} · {len(rep['pages'])} 页",
         "",
         f"`{rep['file']}` · {len(rep['pages'])} 页 · 单页 {lo}–{hi} 字 · "
         f"字号 {pt_lo}–{pt_hi}pt · {pal}",
@@ -39,21 +40,36 @@ def one(rep: dict) -> list[str]:
         out.append(f"| {p['n']} | {KIND.get(p['type'], p['type'])} | {title} | {p['chars']} |")
     checks = "、".join(rep.get("checks", []))
     out += ["", f"自检六项全过：{checks}。", ""]
+
+    # 预览长图：只在 <stem>-long.png 确实存在时才嵌，避免出现打不开的图。
+    if long_url:
+        name = long_url.rsplit("/", 1)[-1]
+        out += [f"![{rep['title']} · 预览长图]({long_url})", "",
+                f"↑ [{name}]({long_url})（整册竖排长图，手机上顺着滑即可看全）", ""]
     return out
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="report.json → Release 说明")
     ap.add_argument("reports", nargs="+", help="out/*.report.json")
-    ap.add_argument("--repo", default="", help="仓库地址，写进下载说明")
+    ap.add_argument("--repo", default=DEFAULT_REPO,
+                    help=f"仓库 owner/name，用于拼预览长图的下载地址（默认 {DEFAULT_REPO}）")
+    ap.add_argument("--tag", default="preview", help="Release 的 tag，默认 preview")
+    ap.add_argument("--no-image", action="store_true", help="不在说明里嵌长图")
     args = ap.parse_args(argv)
 
     reps = []
     for f in args.reports:
         try:
-            reps.append(json.loads(Path(f).read_text(encoding="utf-8")))
+            rep = json.loads(Path(f).read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as e:
             print(f"跳过 {f}：{e}", file=sys.stderr)
+            continue
+        rep["_path"] = str(f)
+        reps.append(rep)
+
+    # 详版（页多）在前，快闪版在后，读起来才是「先看全的，再看精简的」
+    reps.sort(key=lambda r: (-len(r["pages"]), r["file"]))
 
     if not reps:
         print("没有任何可用的 report.json", file=sys.stderr)
@@ -62,7 +78,13 @@ def main(argv=None) -> int:
     now = datetime.now(timezone.utc).astimezone().strftime("%Y-%m-%d %H:%M")
     lines = [f"> 构建于 {now}，来自 `main` 的最新一次推送。", ""]
     for rep in reps:
-        lines += one(rep)
+        long_url = ""
+        if not args.no_image and args.repo:
+            base = Path(rep["_path"]).name[: -len(".report.json")]
+            png = Path(rep["_path"]).with_name(base + "-long.png")
+            if png.exists():
+                long_url = f"https://github.com/{args.repo}/releases/download/{args.tag}/{png.name}"
+        lines += one(rep, long_url)
 
     lines += [
         "---",
@@ -71,8 +93,8 @@ def main(argv=None) -> int:
         "",
         "1. 下载 `.pptx` 直接放映（备注里有讲稿提示）；",
         "2. 怕教室电脑没装字体，就用 `.pdf`；",
-        "3. `preview-pages.zip` 是逐页 PNG，手机上也能翻；",
-        "4. `preview-sheet*.png` 是缩略总览（一张图看完整套），投稿 / 交作业贴这张最省事。",
+        "3. `*-long.png` 是**预览长图**：整册竖排，手机上顺着滑就能看完，发群里最省事；",
+        "4. `*-sheet*.png` 是缩略总览（一张图看完整套版式），`*-pages.zip` 是逐页 PNG。",
         "",
         "> 这是每次推送自动覆盖的滚动预览版，tag 固定为 `preview`，不是正式版本。",
     ]

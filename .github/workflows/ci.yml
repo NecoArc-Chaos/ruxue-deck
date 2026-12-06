@@ -67,10 +67,18 @@ jobs:
         with:
           name: preview
           path: out
-      - name: 缩略总览 + 逐页图打包
-        run: python bin/preview-sheet out/preview out/preview-sheet.png --zip out/preview-pages.zip
-      - name: 生成发布说明
-        run: python bin/release-notes out/*.report.json > out/release-notes.md
+      - name: 缩略总览 + 预览长图 + 逐页图打包（10 页详版）
+        run: |
+          python bin/preview-sheet out/preview out/preview-sheet.png \
+            --zip out/preview-pages.zip --long out/ruxue-long.png
+      - name: 缩略总览 + 预览长图 + 逐页图打包（5 页版）
+        run: |
+          python bin/preview-sheet out/5p/preview out/5p/ruxue-5p-sheet.png --cols 2 --width 760 \
+            --zip out/5p/ruxue-5p-pages.zip --long out/5p/ruxue-5p-long.png
+      - name: 生成发布说明（内嵌预览长图）
+        run: |
+          python bin/release-notes out/*.report.json out/5p/*.report.json \
+            --repo "$GITHUB_REPOSITORY" --tag preview > out/release-notes.md
       - name: 发布预览版
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

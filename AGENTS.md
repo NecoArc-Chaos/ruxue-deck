@@ -7,6 +7,12 @@
 > 下方「页面骨架（8 页，5 分钟）」描述的是**模板默认骨架**（`content/_template.json`），
 > 新建课文时以 8 页为准；ruxue 是特例，不要把它砍回 8 页。
 
+## 预览长图
+
+`bin/preview-sheet <目录> <out.png> --long <long.png>` 会额外把各页竖排成一张长图，
+Release 说明里嵌的就是它（`make sheet` 已带）。改完版式先看长图，一屏滑动就能发现
+「压页脚」「两栏不对齐」这类问题。
+
 ## 三条硬规矩
 
 1. **只写 `content/<课题>.json`**。不要改 `theme.py`、`deckkit.py`、`build.py`。

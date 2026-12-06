@@ -23,7 +23,8 @@
 | `out/ruxue.pptx` | 10 页详版，可直接投屏 |
 | `out/5p/ruxue-5p.pptx` | **5 页 3.5 分钟版**，课前演讲默认用这个 |
 | `out/preview/slide-01~10.png` | 逐页预览图，改完先看这个 |
-| `out/preview-sheet.png` | 10 页缩略总览，一张图看完整套 |
+| `out/ruxue-long.png` | **预览长图**：10 页竖排，手机上顺着滑看全，发班级群用这张 |
+| `out/preview-sheet.png` | 10 页缩略总览，一张图看完整套版式 |
 | `docs/讲稿-儒学三篇.md` | **逐页口播稿**，含计时、停顿、动作提示 |
 | `content/ruxue.json` | 全部内容的唯一来源，改这里重跑即可 |
 
@@ -46,12 +47,24 @@ python build.py content/ruxue.json --render
 | --- | --- |
 | `ruxue.pptx` | 直接投屏，备注里有讲稿提示 |
 | `ruxue.pdf` | 教室电脑没装字体时用这个 |
+| `ruxue-long.png` | **预览长图**（10 页竖排），手机上滑一遍就是全套 |
 | `preview-sheet.png` | 10 页缩略总览，一张图看完整套版式 |
 | `preview-pages.zip` | 逐页 PNG，手机上也能翻 |
 
 同一个 tag `preview` 每次覆盖，链接恒定——分享时只贴这一个地址，不用每次换。
 Release 说明由 `out/*.report.json` 自动生成，列出页数、单页字数、每页版式与标题，
-所以「这次改了什么」看一眼说明就知道了。
+每个版本的长图直接嵌在说明里——点开 Release 不用下载就能从头看到尾。
+
+### 预览长图
+
+`bin/preview-sheet` 加了 `--long`：把逐页图竖排成一张长图（默认宽 1400px）。
+
+```bash
+python bin/preview-sheet out/preview out/preview-sheet.png --long out/ruxue-long.png
+python bin/preview-sheet out/5p/preview out/5p/ruxue-5p-sheet.png --long out/5p/ruxue-5p-long.png
+```
+
+`make sheet` / `make pack` 已经带上这一步；发布时 `publish-preview` 会顺手删掉这一版不再产出的旧附件。
 
 PR 只跑测试不发版；也可以在 Actions 页面手动触发（Run workflow），同样会覆盖这个版本。
 

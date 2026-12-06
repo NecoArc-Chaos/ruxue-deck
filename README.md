@@ -2,7 +2,7 @@
 
 《论语》十二章 ·《大学之道》·《人皆有不忍人之心》。
 
-**5 页 / 约 3.5 分钟 / 最小字号 24pt**（老师要求 ≥24pt），宣纸白配色，拿去就能投。
+**6 页 / 约 4 分钟 / 最小字号 24pt**（老师要求 ≥24pt），宣纸白配色，拿去就能投。
 只有一个成品：`out/ruxue.pptx`。
 
 主轴是统编版选择性必修上册第二单元第 5 课《学习提示》**第五段**的三个问题，严格按序讲：
@@ -10,7 +10,7 @@
 
 [![CI](https://github.com/NecoArc-Chaos/ruxue-deck/actions/workflows/ci.yml/badge.svg)](https://github.com/NecoArc-Chaos/ruxue-deck/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-0F6E5C.svg)](LICENSE)
-[![Pages](https://img.shields.io/badge/pages-5-9E2B25.svg)](#五页怎么排)
+[![Pages](https://img.shields.io/badge/pages-6-9E2B25.svg)](#六页怎么排)
 [![Min font](https://img.shields.io/badge/min%20font-24pt-9E2B25.svg)](#三条硬约束)
 
 ![封面](docs/assets/s1.png)
@@ -23,8 +23,8 @@
 | --- | --- |
 | `out/ruxue.pptx` | **成品，只有这一个**，直接投屏 |
 | `out/ruxue-long.png` | 预览长图：5 页竖排，手机上滑一遍就是全套 |
-| `out/preview/slide-1~5.png` | 逐页图，改稿时看这个 |
-| `docs/讲稿.md` | 逐字口播稿（约 920 字），含停顿与删法 |
+| `out/preview/slide-1~6.png` | 逐页图，改稿时看这个 |
+| `docs/讲稿.md` | 逐字口播稿（约 1010 字，4 分钟），含停顿与删法 |
 | `content/ruxue.json` | 全部内容的唯一来源，改这里重跑即可 |
 
 重新生成：
@@ -36,15 +36,16 @@ python build.py content/ruxue.json --render
 
 ---
 
-## 五页怎么排
+## 六页怎么排
 
 | # | 版式 | 页面 | 时长 |
 | --- | --- | --- | --- |
 | 1 | `cover` | 封面：道理，是怎样讲透的 | 20s |
-| 2 | `columns` | **① 论述之巧**：论语一句立规矩 / 大学层层往回退 / 孟子先排掉可能 | 85s |
-| 3 | `columns` | **② 精神塑造**：三个缺口——凭什么 / 怎么做 / 做到哪 | 65s |
-| 4 | `columns` | **③ 今日启示**：开口前换次位 / 遇事先往内看 | 60s |
-| 5 | `end` | 收束：把话说透，把根扎稳，把路铺远 | 20s |
+| 2 | `original` | **教材原文标画**：第 5 段三处下划线（①②③）+ 一句过渡 | 30s |
+| 3 | `columns` | **① 论述之巧**：论语一句立规矩 / 大学层层往回退 / 孟子先排掉可能 | 85s |
+| 4 | `columns` | **② 精神塑造**：三个缺口——凭什么 / 怎么做 / 做到哪 | 65s |
+| 5 | `columns` | **③ 今日启示**：开口前换次位 / 遇事先往内看 | 60s |
+| 6 | `end` | 收束：把话说透，把根扎稳，把路铺远 | 20s |
 
 ---
 
@@ -81,10 +82,16 @@ make release    # 推到同一个 preview 版本（需要 gh 已登录）
 
 ## 内容设计的几个决定
 
-### 为什么只有五页
+### 为什么是六页
 
-《学习提示》第五段问三件事，一页答一件。①要分论语、大学、孟子三条线，所以单独一页三栏讲完。
-不铺写作背景、不做字词细读、不设复习页——这些在两三分钟的课前演讲里只会冲散主线。
+封面之外五页：一页立靶子，三页各答一问，一页收。
+第 2 页只放课本原话并划三处，作用是让全班先看清任务在哪——不解释、不评论，结论留给后面三页。
+不铺写作背景、不做字词细读、不设复习页：两三分钟的课前演讲里，那些只会冲散主线。
+
+### 第 2 页的三处为什么只划这么短
+
+划整句会把版面占满，划三个词组（论述之巧 / 精神塑造 / 现实启示）才像手指点过去。
+`marks[].phrase` 必须是原文子串，抄错一个字构建就报错——顺手防了手打改课本。
 
 ### 为什么第 2 页是「一句立规矩 / 层层往回退 / 先排掉可能」
 
@@ -140,7 +147,7 @@ python build.py content/ruxue.json --render
 全绿输出：
 
 ```
-道理，是怎样讲透的 · 5 页 · 单页 69–154 字 · 字号 24–64pt
+道理，是怎样讲透的 · 6 页 · 单页 69–159 字 · 字号 24–64pt
   ✓ 自检通过：无越界、无溢出、不压页脚、字号均 ≥24pt、单页 ≤220 字
 ```
 
@@ -152,7 +159,7 @@ python build.py content/ruxue.json --render
 ## 仓库结构
 
 ```
-content/ruxue.json      # 唯一内容源（5 页）
+content/ruxue.json      # 唯一内容源（6 页）
 content/_template.json  # 8 页模板骨架，新建课文从这里抄
 build.py                # 构建 + 自检 + --pages / --max-chars
 theme.py                # 版式与纵向节奏常量
@@ -167,7 +174,7 @@ docs/讲稿.md            # 逐字口播稿
 ## 这是从模板 fork 来的
 
 `content/_template.json` 是 8 页通用骨架（`cover → quote → rows → hints → columns → table → ask → end`）。
-新建别的课文时抄它；本稿是 5 页的特例，不要按模板扩回 8 页。
+新建别的课文时抄它；本稿是 6 页的特例，不要按模板扩回 8 页。
 
 ---
 

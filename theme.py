@@ -299,6 +299,7 @@ def slide_original(prs, d, pal, ctx):
 
     marks 里每条 {"phrase": 原文片段, "label": 图例短语}：
     phrase 必须是 text 的子串（build.py 会校验），渲染时自动加 ①②③ 并在页底列出。
+    summary 可选：一句过渡话，单独加朱砂短线放在图例之下，不与原文混排。
     """
     s = dk.add_slide(prs)
     _bg(s, pal)
@@ -359,9 +360,18 @@ def slide_original(prs, d, pal, ctx):
                   _lh(SIZE["small"]) + 0.06, SIZE["small"], pal, color=pal["accent"])
         y += _lh(SIZE["small"]) + 0.16
 
+    if d.get("summary"):
+        # 过渡句贴底放：从页脚上沿往上量，正文再长也不会把它推到页脚下面
+        sh = _block_h(d["summary"], CONTENT_W, SIZE["body"])
+        sum_y = FOOTER_TOP - 0.16 - sh
+        _rule(s, pal, MARGIN, sum_y - 0.22, CONTENT_W, 0.02, pal["accent"])
+        _text(s, d["summary"], MARGIN, sum_y, CONTENT_W, sh, SIZE["body"],
+              pal, color=pal["ink"])
+        y = sum_y + sh
+
     if d.get("source"):
-        _rule(s, pal, MARGIN, y, CONTENT_W, 0.02)
-        _text(s, d["source"], MARGIN, y + 0.10, CONTENT_W,
+        _rule(s, pal, MARGIN, y + 0.10, CONTENT_W, 0.02)
+        _text(s, d["source"], MARGIN, y + 0.20, CONTENT_W,
               _block_h(d["source"], CONTENT_W, SIZE["small"]), SIZE["small"],
               pal, color=pal["muted"])
     return s

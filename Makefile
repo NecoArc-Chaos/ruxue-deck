@@ -1,5 +1,6 @@
 PY ?= python3
 DECK ?= content/ruxue.json
+NAME ?= $(basename $(notdir $(DECK)))
 TAG ?= preview
 
 .PHONY: help doctor test build build6 preview sheet pack all release clean
@@ -27,7 +28,7 @@ build:
 	@$(PY) build.py $(DECK)
 
 build6:
-	@$(PY) build.py $(DECK) --pages 1,2,4,5,8,9,10 --name $(patsubst %/%,, $(DECK))-6min
+	@$(PY) build.py $(DECK) --pages 1,2,4,5,8,9,10 --name $(NAME)-6min
 
 preview:
 	@$(PY) build.py $(DECK) --render

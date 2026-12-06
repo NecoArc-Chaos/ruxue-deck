@@ -364,7 +364,7 @@ def slide_original(prs, d, pal, ctx):
         # 过渡句贴底放：从页脚上沿往上量，正文再长也不会把它推到页脚下面
         sh = _block_h(d["summary"], CONTENT_W, SIZE["body"])
         sum_y = FOOTER_TOP - 0.16 - sh
-        _rule(s, pal, MARGIN, sum_y - 0.22, CONTENT_W, 0.02, pal["accent"])
+        _rule(s, pal, MARGIN, sum_y - 0.28, CONTENT_W, 0.02, pal["accent"])
         _text(s, d["summary"], MARGIN, sum_y, CONTENT_W, sh, SIZE["body"],
               pal, color=pal["ink"])
         y = sum_y + sh

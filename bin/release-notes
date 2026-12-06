@@ -17,7 +17,7 @@ PALETTE = {"paper": "宣纸白", "ink": "墨底"}
 KIND = {
     "cover": "封面", "quote": "名句", "rows": "问答", "hints": "交卷",
     "read": "精读", "original": "教材原文", "chain": "行文逻辑",
-    "columns": "三栏", "table": "表格", "ask": "讨论", "end": "结尾",
+    "columns": "三栏", "table": "表格", "ask": "讨论", "notes": "记笔记", "end": "结尾",
 }
 
 

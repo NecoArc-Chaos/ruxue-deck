@@ -579,6 +579,48 @@ def slide_table(prs, d, pal, ctx):
     return s
 
 
+def slide_notes(prs, d, pal, ctx):
+    """记笔记页：演讲收尾停在这页，让学生把证据层抄下来。
+
+    items: [{key, text}]——key 是左栏词（朱砂加粗），text 是要抄的内容。
+    lead:  页首提示（怎么抄）。
+    hold:  内容区最底部一行朱砂提示（「停 N 秒：动笔」），压住全场节奏。
+    """
+    s = dk.add_slide(prs)
+    _bg(s, pal)
+    _header(s, d["title"], pal, d.get("kicker"))
+    y = CONTENT_TOP
+    lead = d.get("lead")
+    if lead:
+        lh = _block_h(lead, CONTENT_W, SIZE["body"])
+        _text(s, lead, MARGIN, y, CONTENT_W, lh, SIZE["body"], pal, color=pal["muted"])
+        y += lh + 0.14
+    items = d["items"][:4]
+    key_w = 1.40
+    txt_w = CONTENT_W - key_w - 0.40
+    heights = [max(_block_h(it["key"], key_w, SIZE["lead"], bold=True),
+                   _block_h(it["text"], txt_w, SIZE["body"])) for it in items]
+    hold = d.get("hold")
+    hold_h = _lh(SIZE["lead"]) + 0.10 if hold else 0.0
+    bottom = (FOOTER_TOP - 0.18 - hold_h) if hold else CONTENT_BOTTOM
+    ys, gap = _distribute(heights, y, bottom, min_gap=0.16)
+    for i, it in enumerate(items):
+        yy = ys[i]
+        _text(s, it["key"], MARGIN, yy + 0.02, key_w,
+              _block_h(it["key"], key_w, SIZE["lead"], bold=True),
+              SIZE["lead"], pal, bold=True, color=pal["accent"])
+        _text(s, it["text"], MARGIN + key_w + 0.40, yy, txt_w,
+              _block_h(it["text"], txt_w, SIZE["body"]), SIZE["body"], pal)
+        if i < len(items) - 1:
+            _rule(s, pal, MARGIN + key_w + 0.40, ys[i] + heights[i] + gap / 2, txt_w)
+    if hold:
+        hy = FOOTER_TOP - 0.14 - hold_h
+        _rule(s, pal, MARGIN, hy - 0.12, CONTENT_W, 0.02, pal["accent"])
+        _text(s, hold, MARGIN, hy, CONTENT_W, hold_h, SIZE["lead"], pal,
+              bold=True, color=pal["accent"])
+    return s
+
+
 def slide_ask(prs, d, pal, ctx):
     """讨论题：2~3 个问题，留白充足，方便同学现场回答。"""
     s = dk.add_slide(prs)
@@ -626,6 +668,7 @@ BUILDERS = {
     "columns": slide_columns,
     "table": slide_table,
     "ask": slide_ask,
+    "notes": slide_notes,
     "end": slide_end,
 }
 

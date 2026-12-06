@@ -33,10 +33,11 @@ REQUIRED = {
     "columns": ["title", "columns"],
     "table": ["title", "header", "rows"],
     "ask": ["title", "questions"],
+    "notes": ["title", "items"],
     "end": [],
 }
 LIMITS = {"hints": ("items", 3), "rows": ("items", 4), "columns": ("columns", 3),
-          "ask": ("questions", 3), "read": ("gloss", 3), "chain": ("nodes", 5)}
+          "ask": ("questions", 3), "read": ("gloss", 3), "chain": ("nodes", 5), "notes": ("items", 4)}
 
 
 class SpecError(Exception):
@@ -76,6 +77,11 @@ def validate(spec: dict) -> None:
                 for f in ("key", "text"):
                     if not g.get(f):
                         raise SpecError(f"第 {i} 页第 {j} 条批注：缺少 {f}")
+        if kind == "notes":
+            for j, it in enumerate(d.get("items", []), 1):
+                for f in ("key", "text"):
+                    if not it.get(f):
+                        raise SpecError(f"第 {i} 页记笔记页第 {j} 条：缺少 {f}")
         if kind in ("rows", "hints"):
             for j, it in enumerate(d["items"], 1):
                 if not (it.get("point") or it.get("quote")):

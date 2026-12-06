@@ -42,7 +42,7 @@ jobs:
       - name: 构建成品
         run: python build.py content/ruxue.json --render
       - name: 6 分钟快闪版
-        run: python build.py content/ruxue.json --pages 1,2,4,5,6,8,7,11,13,15 --name ruxue-6min
+        run: python build.py content/ruxue.json --pages 1,2,4,5,8,9,10 --name ruxue-6min
       - uses: actions/upload-artifact@v4
         with:
           name: preview

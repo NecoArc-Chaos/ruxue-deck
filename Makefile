@@ -6,7 +6,7 @@ TAG ?= preview
 
 help:
 	@echo "make build    生成 $(DECK) 并自检"
-	@echo "make build6   生成 6 分钟快闪版（10 页，复习页快闪 + 停笔记页）"
+	@echo "make build6   生成 6.5 分钟快闪版（7 页：框架 + ①②③ + 交卷记笔记页）"
 	@echo "make preview  生成 + 渲染逐页 PNG 到 out/preview/"
 	@echo "make sheet    把逐页图拼成一张缩略总览 out/preview-sheet.png"
 	@echo "make pack     缩略图 + 逐页图压缩包（Release 的两个附件）"
@@ -27,7 +27,7 @@ build:
 	@$(PY) build.py $(DECK)
 
 build6:
-	@$(PY) build.py $(DECK) --pages 1,2,4,5,6,8,7,11,13,15 --name $(patsubst %/%,, $(DECK))-6min
+	@$(PY) build.py $(DECK) --pages 1,2,4,5,8,9,10 --name $(patsubst %/%,, $(DECK))-6min
 
 preview:
 	@$(PY) build.py $(DECK) --render

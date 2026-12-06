@@ -192,6 +192,27 @@ class BuildTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             theme.palette({"palette": "rainbow"})
 
+    def test_pages_filter_builds_selected_slides(self):
+        import os
+        with tempfile.TemporaryDirectory() as tmp:
+            rc = build.main(["content/ruxue.json", "--pages", "1,2,7,11,4,13",
+                             "--out", tmp, "--name", "probe5"])
+            self.assertEqual(rc, 0)
+            from pptx import Presentation
+            prs = Presentation(os.path.join(tmp, "probe5.pptx"))
+            slides = list(prs.slides)
+            self.assertEqual(len(slides), 6)
+            # 页脚总数按过滤后的 6 页重算：末页应有「6 / 6」
+            last_text = " ".join(sh.text_frame.text for sh in slides[-1].shapes
+                                 if sh.has_text_frame)
+            self.assertIn("6 / 6", last_text)
+
+    def test_pages_out_of_range_errors(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            rc = build.main(["content/ruxue.json", "--pages", "1,99",
+                             "--out", tmp, "--name", "bad"])
+            self.assertEqual(rc, 2)
+
 
 class MeasureTest(unittest.TestCase):
     def test_multiline_text_does_not_crash(self):

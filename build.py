@@ -166,6 +166,9 @@ def main(argv=None) -> int:
     ap.add_argument("--name", help="输出文件名（不含扩展名），默认取 JSON 文件名")
     ap.add_argument("--render", action="store_true", help="生成后渲染逐页 PNG 便于复核")
     ap.add_argument("--dpi", type=int, default=110)
+    ap.add_argument("--pages", default="",
+                    help="只保留这些页码（1 起，按给定顺序出页，页脚总数随之重算），"
+                         "如 --pages 1,2,7,11,4,13 出 5 分钟精简版")
     args = ap.parse_args(argv)
 
     src = Path(args.content)
@@ -177,6 +180,20 @@ def main(argv=None) -> int:
     except json.JSONDecodeError as e:
         print(f"JSON 语法错误：第 {e.lineno} 行第 {e.colno} 列 {e.msg}", file=sys.stderr)
         return 2
+
+    if args.pages:
+        try:
+            keep = [int(x) for x in args.pages.split(",") if x.strip()]
+        except ValueError:
+            print(f"--pages 需要逗号分隔的整数页码：{args.pages!r}", file=sys.stderr)
+            return 2
+        slides = spec.get("slides", [])
+        bad = [i for i in keep if not 1 <= i <= len(slides)]
+        if bad:
+            print(f"--pages 越界：{bad}（本稿共 {len(slides)} 页，页码 1–{len(slides)}）",
+                  file=sys.stderr)
+            return 2
+        spec["slides"] = [slides[i - 1] for i in keep]
 
     try:
         validate(spec)

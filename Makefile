@@ -2,10 +2,11 @@ PY ?= python3
 DECK ?= content/ruxue.json
 TAG ?= preview
 
-.PHONY: help doctor test build preview sheet pack all release clean
+.PHONY: help doctor test build build5 preview sheet pack all release clean
 
 help:
 	@echo "make build    生成 $(DECK) 并自检"
+	@echo "make build5   生成 5 分钟精简版（6 页：1,2,7,11,4,13）"
 	@echo "make preview  生成 + 渲染逐页 PNG 到 out/preview/"
 	@echo "make sheet    把逐页图拼成一张缩略总览 out/preview-sheet.png"
 	@echo "make pack     缩略图 + 逐页图压缩包（Release 的两个附件）"
@@ -24,6 +25,9 @@ test:
 
 build:
 	@$(PY) build.py $(DECK)
+
+build5:
+	@$(PY) build.py $(DECK) --pages 1,2,7,11,4,13 --name $(patsubst %/%,, $(DECK))-5min
 
 preview:
 	@$(PY) build.py $(DECK) --render

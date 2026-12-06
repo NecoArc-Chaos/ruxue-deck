@@ -35,8 +35,11 @@ REQUIRED = {
     "ask": ["title", "questions"],
     "notes": ["title", "items"],
     "end": [],
+    "compare": ["title", "columns"],
+    "quote_rows": ["title", "quote", "items"],
 }
 LIMITS = {"hints": ("items", 3), "rows": ("items", 4), "columns": ("columns", 3),
+          "quote_rows": ("items", 5),
           "ask": ("questions", 3), "read": ("gloss", 3), "chain": ("nodes", 5), "notes": ("items", 4)}
 
 
@@ -86,6 +89,16 @@ def validate(spec: dict) -> None:
             for j, it in enumerate(d["items"], 1):
                 if not (it.get("point") or it.get("quote")):
                     raise SpecError(f"第 {i} 页第 {j} 条：缺少 point 或 quote")
+        if kind == "compare":
+            for j, c in enumerate(d["columns"][:2], 1):
+                for f in ("title", "quote", "note"):
+                    if not c.get(f):
+                        raise SpecError(f"第 {i} 页第 {j} 栏：缺少 {f}")
+        if kind == "quote_rows":
+            for j, it in enumerate(d["items"], 1):
+                for f in ("key", "text"):
+                    if not it.get(f):
+                        raise SpecError(f"第 {i} 页第 {j} 条：缺少 {f}")
         if kind == "columns":
             for j, c in enumerate(d["columns"], 1):
                 for f in ("title", "text"):

@@ -22,11 +22,13 @@ doctor:
 test:
 	@$(PY) -m unittest discover -s tests -v
 
+MAXCHARS ?= 400
+
 build:
-	@$(PY) build.py $(DECK)
+	@$(PY) build.py $(DECK) --max-chars $(MAXCHARS)
 
 preview:
-	@$(PY) build.py $(DECK) --render
+	@$(PY) build.py $(DECK) --max-chars $(MAXCHARS) --render
 
 long: preview
 	@$(PY) bin/preview-sheet out/preview /dev/null --long-only --long out/ruxue-long.png

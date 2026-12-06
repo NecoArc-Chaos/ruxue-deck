@@ -142,37 +142,61 @@ def _footer(s, pal, page, total, label=""):
 # ---------------------------------------------------------------- 页面类型
 
 def slide_cover(prs, d, pal, ctx):
+    """封面：竖条 + 栏目标签 + 主标题（可手动断行）+ 副题 + 教材信息 + 日期。
+
+    标题字号按「宽放得下、整块不越页脚」两条件择优（64→40）；版面紧时先省日期行，
+    绝不压页脚。全部先量后排，竖条高度按实际内容收尾。
+    """
     s = dk.add_slide(prs)
     _bg(s, pal)
     top = COVER_TOP
-    y = top + 0.62
-    y += _lh(SIZE["hero"]) + 0.30                       # 主标题占位
-    if d.get("subtitle"):
-        y += _lh(SIZE["lead"]) + 0.30
-    if d.get("textbook"):
-        y += _lh(SIZE["small"]) + 0.34
-    bar_h = (y + 0.30) - top                            # 竖条包住全部文字信息
+    tw = CONTENT_W - 0.7
+    lines = str(d["title"]).split("\n")
+    info = " · ".join(x for x in [d.get("presenter"), d.get("class_name"), d.get("date")] if x)
 
+    def block_height(size, with_info):
+        h = sum(_block_h(l, tw, size, bold=True) for l in lines) + 0.06 * (len(lines) - 1)
+        y = top + 0.62 + h + 0.24
+        if d.get("subtitle"):
+            y += _lh(SIZE["lead"]) + 0.28
+        if d.get("textbook"):
+            y += _lh(SIZE["small"]) + 0.30
+        y += 0.22                                        # 横线到日期的间距
+        if with_info and info:
+            y += _lh(SIZE["small"])
+        return y - top
+
+    size, keep_info = 40, True
+    for cand in (SIZE["hero"], 56, 50, 46, 44, 42, 40):
+        wide = max(dk.text_width_in(l, cand, FONT, True) for l in lines) <= tw - 0.1
+        if wide and top + block_height(cand, True) <= FOOTER_TOP - 0.10:
+            size, keep_info = cand, True
+            break
+        if wide and top + block_height(cand, False) <= FOOTER_TOP - 0.10:
+            size, keep_info = cand, False
+            break
+
+    bar_h = block_height(size, keep_info) + 0.16
     dk.add_bar(s, MARGIN, top, 0.14, bar_h, pal["accent"])
+
     _text(s, d.get("kicker", "高中语文 · 课前演讲"), MARGIN + 0.45, top, 8.0,
           _lh(SIZE["small"]) + 0.06, SIZE["small"], pal, color=pal["muted"])
 
     y = top + 0.62
-    _text(s, d["title"], MARGIN + 0.45, y, CONTENT_W - 0.7, _lh(SIZE["hero"]) + 0.12,
-          SIZE["hero"], pal, bold=True)
-    y += _lh(SIZE["hero"]) + 0.30
+    th = sum(_block_h(l, tw, size, bold=True) for l in lines) + 0.06 * (len(lines) - 1)
+    _text(s, d["title"], MARGIN + 0.45, y, tw, th, size, pal, bold=True)
+    y += th + 0.24
     if d.get("subtitle"):
         _text(s, d["subtitle"], MARGIN + 0.5, y, CONTENT_W - 0.9, _lh(SIZE["lead"]) + 0.08,
               SIZE["lead"], pal, color=pal["accent"])
-        y += _lh(SIZE["lead"]) + 0.30
+        y += _lh(SIZE["lead"]) + 0.28
     if d.get("textbook"):
         _text(s, d["textbook"], MARGIN + 0.5, y, CONTENT_W - 1.0, _lh(SIZE["small"]) + 0.06,
               SIZE["small"], pal, color=pal["muted"])
-        y += _lh(SIZE["small"]) + 0.34
-    _rule(s, pal, MARGIN + 0.5, y, 3.2, 0.03)
-    info = " · ".join(x for x in [d.get("presenter"), d.get("class_name"), d.get("date")] if x)
-    if info:
-        _text(s, info, MARGIN + 0.5, y + 0.22, CONTENT_W - 1.0, _lh(SIZE["small"]) + 0.06,
+        y += _lh(SIZE["small"]) + 0.30
+    _rule(s, pal, MARGIN + 0.5, y + 0.06, 3.2, 0.03)
+    if keep_info and info:
+        _text(s, info, MARGIN + 0.5, y + 0.24, CONTENT_W - 1.0, _lh(SIZE["small"]) + 0.06,
               SIZE["small"], pal, color=pal["muted"])
     return s
 
@@ -298,7 +322,8 @@ def slide_hints(prs, d, pal, ctx):
     return s
 
 
-def _run_para(tf, segs, size, pal, spacing, colors=None, first=False):
+def _run_para(tf, segs, size, pal, spacing, colors=None, first=False,
+              underline=True, plain_color=None):
     """把 [(文字, 是否高亮, 序号)] 写进一个段落；高亮段加粗上色并画下划线。"""
     p = tf.paragraphs[0] if first else tf.add_paragraph()
     p.line_spacing = spacing
@@ -307,9 +332,10 @@ def _run_para(tf, segs, size, pal, spacing, colors=None, first=False):
         run = p.add_run()
         run.text = text
         if hot:
-            color = (colors or LAYER_COLORS)[idx % len(colors or LAYER_COLORS)]
+            color = plain_color or (colors or LAYER_COLORS)[idx % len(colors or LAYER_COLORS)]
             dk.set_font(run, FONT, size, True, color)
-            run.font.underline = True
+            if underline:
+                run.font.underline = True
         else:
             dk.set_font(run, FONT, size, False, pal["ink"])
     return p
@@ -476,8 +502,12 @@ def _original_tail(s, d, pal, y, flow=False):
     if d.get("summary"):
         sh = _block_h(d["summary"], CONTENT_W, SIZE["body"])
         # 分层排法接着正文往下排；整段排法则贴底，正文再长也不会推过页脚
-        sum_y = y + 0.30 if flow else FOOTER_TOP - 0.16 - sh
-        _rule(s, pal, MARGIN, sum_y - 0.24, CONTENT_W, 0.02, pal["accent"])
+        if flow:                       # 分层排法：横线与上一行拉开 0.34in，别贴成下划线
+            rule_y, sum_y = y + 0.34, y + 0.56
+        else:
+            sum_y = FOOTER_TOP - 0.16 - sh
+            rule_y = sum_y - 0.24
+        _rule(s, pal, MARGIN, rule_y, CONTENT_W, 0.02, pal["accent"])
         _text(s, d["summary"], MARGIN, sum_y, CONTENT_W, sh, SIZE["body"],
               pal, color=pal["ink"])
         y = sum_y + sh
@@ -802,6 +832,142 @@ def slide_end(prs, d, pal, ctx):
     return s
 
 
+
+def slide_compare(prs, d, pal, ctx):
+    """两栏原文对照：每栏 = 标签 + 小标题 + 原文（朱砂）+ 分析（灰）。
+
+    为「同一问下两篇的写法对照」准备：栏内只放一句要害原文，分析不超过两句，
+    这样 24pt 也排得下；要放第二段原文，就在 quote 里用换行分两段。
+    """
+    s = dk.add_slide(prs)
+    _bg(s, pal)
+    _header(s, d["title"], pal, d.get("kicker"))
+
+    cols = d["columns"][:2]
+    n = len(cols)
+    gap = d.get("gap", 0.62)
+    ws = d.get("widths")
+    if ws and len(ws) == n:
+        k = (CONTENT_W - gap * (n - 1)) / sum(ws)
+        widths = [w * k for w in ws]
+    else:
+        widths = [(CONTENT_W - gap * (n - 1)) / n] * n
+    q_size = d.get("quote_size", SIZE["body"])
+    n_size = d.get("note_size", SIZE["small"])
+    spacing = d.get("spacing", 1.22)
+
+    def quote_h(c, w):
+        return sum(dk.text_height_in("「" + q + "」", w - 0.34, q_size, FONT, True, spacing) + 0.06
+                   for q in str(c["quote"]).split("\n"))
+
+    blocks = max(_block_h(c["title"], widths[i], SIZE["lead"], bold=True) + 0.18
+                 + quote_h(c, widths[i]) + 0.18
+                 + _block_h(c["note"], widths[i], n_size) for i, c in enumerate(cols))
+    bottom = FOOTER_TOP - 0.18
+    if d.get("summary"):
+        bottom -= _block_h(d["summary"], CONTENT_W, SIZE["body"]) + 0.34
+    top = CONTENT_TOP + 0.04
+
+    x = MARGIN
+    for i, c in enumerate(cols):
+        col_w = widths[i]
+        if c.get("label"):
+            _text(s, c["label"], x, top, col_w, _lh(SIZE["small"]) + 0.06, SIZE["small"],
+                  pal, color=pal["accent"], bold=True)
+            top_off = 0.40
+        else:
+            top_off = 0.0
+        th = _block_h(c["title"], col_w, SIZE["lead"], bold=True)
+        _text(s, c["title"], x, top + top_off, col_w, th, SIZE["lead"], pal, bold=True)
+        y = top + top_off + th + 0.12
+        _rule(s, pal, x, y, col_w, 0.03, pal["accent"])
+        y += 0.16
+        for q in str(c["quote"]).split("\n"):
+            qh = _block_h("「" + q + "」", col_w - 0.34, q_size, bold=True)
+            box = s.shapes.add_textbox(dk.Inches(x + 0.14), dk.Inches(y),
+                                       dk.Inches(col_w - 0.14), dk.Inches(qh))
+            tf = box.text_frame
+            tf.word_wrap = True
+            tf.auto_size = None
+            tf.margin_left = tf.margin_right = dk.Inches(0.02)
+            tf.margin_top = tf.margin_bottom = dk.Inches(0.02)
+            _run_para(tf, [("「", True, i), (q, True, i), ("」", True, i)],
+                      q_size, pal, spacing, first=True, underline=False,
+                      plain_color=pal["ink"])
+            dk.add_bar(s, x, y + 0.02, 0.05, qh - 0.06, pal["accent"])
+            y += qh + 0.06
+        y += 0.12
+        _text(s, c["note"], x, y, col_w, _block_h(c["note"], col_w, n_size), n_size,
+              pal, color=pal["muted"])
+        x += col_w + gap
+
+    if d.get("summary"):
+        sh = _block_h(d["summary"], CONTENT_W, SIZE["body"])
+        sum_y = FOOTER_TOP - 0.18 - sh
+        _rule(s, pal, MARGIN, sum_y - 0.26, CONTENT_W, 0.02, pal["accent"])
+        _text(s, d["summary"], MARGIN, sum_y, CONTENT_W, sh, SIZE["body"], pal, color=pal["ink"])
+    return s
+
+
+def slide_quote_rows(prs, d, pal, ctx):
+    """原文 + 逐条拆解：上方一段原文（朱砂），下面每条「小标题 | 说明」。
+
+    讲「这段话为什么能说服人」时用：原文整段照录在上，拆解在下一行一条，
+    学生一眼能把「哪句话在干什么」对上。
+    """
+    s = dk.add_slide(prs)
+    _bg(s, pal)
+    _header(s, d["title"], pal, d.get("kicker"))
+
+    q_size = d.get("quote_size", SIZE["body"] + 1)
+    spacing = d.get("spacing", 1.20)
+    quote = str(d["quote"])
+    qh = dk.text_height_in("「" + quote + "」", CONTENT_W - 0.5, q_size, FONT, False, spacing) + 0.22
+
+    top = CONTENT_TOP + 0.02
+    dk.add_bar(s, MARGIN, top + 0.04, 0.06, qh - 0.08, pal["accent"])
+    box = s.shapes.add_textbox(dk.Inches(MARGIN + 0.26), dk.Inches(top),
+                               dk.Inches(CONTENT_W - 0.26), dk.Inches(qh))
+    tf = box.text_frame
+    tf.word_wrap = True
+    tf.auto_size = None
+    tf.margin_left = tf.margin_right = dk.Inches(0.04)
+    tf.margin_top = tf.margin_bottom = dk.Inches(0.04)
+    _run_para(tf, [("「", True, 0), (quote, True, 0), ("」", True, 0)],
+              q_size, pal, spacing, first=True, underline=False, plain_color=pal["ink"])
+
+    y = top + qh + 0.22
+    items = d["items"][:5]
+    key_w = d.get("key_width", 1.75)
+    txt_w = CONTENT_W - key_w - 0.30
+    heights = [max(_block_h(it["key"], key_w, SIZE["small"], bold=True),
+                   _block_h(it["text"], txt_w, SIZE["small"])) for it in items]
+    anchor = d.get("anchor")
+    bottom = FOOTER_TOP - 0.16
+    anchor_h = 0.0
+    if anchor:
+        anchor_h = _block_h(anchor, CONTENT_W, SIZE["body"]) + 0.34
+        bottom -= anchor_h
+    gap = max(0.08, min(0.22, (bottom - y - sum(heights)) / max(1, len(items) - 1)))
+    for i, it in enumerate(items):
+        h = heights[i]
+        _text(s, it["key"], MARGIN, y + 0.02, key_w,
+              _block_h(it["key"], key_w, SIZE["small"], bold=True), SIZE["small"],
+              pal, color=pal["accent"], bold=True)
+        _text(s, it["text"], MARGIN + key_w, y, txt_w,
+              _block_h(it["text"], txt_w, SIZE["small"]), SIZE["small"], pal, color=pal["ink"])
+        if i < len(items) - 1:
+            _rule(s, pal, MARGIN + key_w, y + h + gap / 2, txt_w)
+        y += h + gap
+
+    if anchor:
+        ah = _block_h(anchor, CONTENT_W, SIZE["body"])
+        ay = FOOTER_TOP - 0.16 - ah
+        _rule(s, pal, MARGIN, ay - 0.22, CONTENT_W, 0.02, pal["accent"])
+        _text(s, anchor, MARGIN, ay, CONTENT_W, ah, SIZE["body"], pal, color=pal["ink"])
+    return s
+
+
 BUILDERS = {
     "cover": slide_cover,
     "quote": slide_quote,
@@ -815,6 +981,8 @@ BUILDERS = {
     "ask": slide_ask,
     "notes": slide_notes,
     "end": slide_end,
+    "compare": slide_compare,
+    "quote_rows": slide_quote_rows,
 }
 
 

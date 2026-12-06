@@ -195,17 +195,17 @@ class BuildTest(unittest.TestCase):
     def test_pages_filter_builds_selected_slides(self):
         import os
         with tempfile.TemporaryDirectory() as tmp:
-            rc = build.main(["content/ruxue.json", "--pages", "1,2,4,8,10",
-                             "--out", tmp, "--name", "probe5"])
+            rc = build.main(["content/ruxue.json", "--pages", "1,2,3,4",
+                             "--out", tmp, "--name", "probe4"])
             self.assertEqual(rc, 0)
             from pptx import Presentation
-            prs = Presentation(os.path.join(tmp, "probe5.pptx"))
+            prs = Presentation(os.path.join(tmp, "probe4.pptx"))
             slides = list(prs.slides)
-            self.assertEqual(len(slides), 5)
-            # 页脚总数按过滤后的 5 页重算：末页应有「5 / 5」
+            self.assertEqual(len(slides), 4)
+            # 页脚总数按过滤后的 4 页重算：末页（columns）应有「4 / 4」
             last_text = " ".join(sh.text_frame.text for sh in slides[-1].shapes
                                  if sh.has_text_frame)
-            self.assertIn("5 / 5", last_text)
+            self.assertIn("4 / 4", last_text)
 
     def test_max_chars_flag_is_wired(self):
         # 上限收紧到 10 字必然报「文字过密」；放宽到 9999 则应通过，说明 --max-chars 确实接线

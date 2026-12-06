@@ -3,14 +3,14 @@
 这是一个**模板仓库**，使用者会 fork 后让你做某一篇课文的课前演讲 PPT。
 你的任务几乎总是同一件：**只改 `content/` 下的 JSON，然后跑构建脚本。**
 
-> ⚠️ 页面数说明：本仓库自带的 `content/ruxue.json` 是 **10 页**（第 5 段主轴：①②③ 任务顺序 + 结尾三篇对照）。
+> ⚠️ 页面数说明：本仓库自带的 `content/ruxue.json` 是 **5 页**（封面 + ①②③ 各一页 + 收束）。
 > 下方「页面骨架（8 页，5 分钟）」描述的是**模板默认骨架**（`content/_template.json`），
 > 新建课文时以 8 页为准；ruxue 是特例，不要把它砍回 8 页。
 
 ## 预览长图
 
 `bin/preview-sheet <目录> <out.png> --long <long.png>` 会额外把各页竖排成一张长图，
-Release 说明里嵌的就是它（`make long` 已带）。改完版式先看长图，一屏滑动就能发现
+Release 说明里嵌的就是它（`make long` 出的就是它）。改完版式先看长图，一屏滑动就能发现
 「压页脚」「两栏不对齐」这类问题。
 
 ## 三条硬规矩
@@ -42,7 +42,7 @@ python build.py content/赤壁赋.json --render
 
 `cover` → `quote` → `rows` → `hints` → `columns` → `table` → `ask` → `end`
 
-不要加第 9、10 页；讲不完。要加内容就替换掉 `table` 或 `columns`。
+8 页是上限；讲不完。要加内容就替换掉 `table` 或 `columns`。
 
 ## 字段速查
 

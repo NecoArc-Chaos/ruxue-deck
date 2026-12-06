@@ -81,7 +81,7 @@ class LayoutCharacterizationTest(unittest.TestCase):
                                      f"FOOTER_TOP={theme.FOOTER_TOP}in（撞页脚）")
 
         # ruxue 有 1 个封面 + 9 个带标题栏的内容页（含 notes 交卷页，无 end 页）
-        self.assertEqual(n_content, 9, f"内容页数 {n_content} ≠ 9，纵向结构可能变了")
+        self.assertEqual(n_content, 3, f"内容页数 {n_content} ≠ 3，纵向结构可能变了")
 
     def test_new_type_footer_guard(self):
         """构造一个故意压到 6.9in 的自定义内容，确认 qa() 的 footer_top 护栏会报压页脚。"""

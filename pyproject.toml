@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+# 库只打包「生成 + 度量 + 版式」三块核心；build.py 是仓库内 CLI 脚本，
+# 不作为可安装模块发布（避免与 pip 的 build 包同名冲突）。
+[project]
+name = "yuwen-deck"
+version = "0.1.0"
+description = "用代码生成、渲染并质检可编辑的中文课前演讲 PPT"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = [
+    "python-pptx>=1.0.0",
+    "Pillow>=10.0.0",
+    "lxml>=5.0.0",
+]
+
+[tool.setuptools]
+py-modules = ["deckkit", "theme", "measure"]

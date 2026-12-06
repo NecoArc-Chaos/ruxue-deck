@@ -11,14 +11,10 @@
 from __future__ import annotations
 
 import argparse
-import os
-import shutil
-import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from PIL import ImageFont
 from pptx import Presentation
 from pptx.dml.color import RGBColor
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
@@ -27,178 +23,13 @@ from pptx.util import Inches, Pt
 
 __version__ = "0.1.0"
 
-# ---------------------------------------------------------------- 字体解析
-
-# 每个角色按优先级尝试；实际字形由系统里能装到的那个决定。
-FONT_STACKS = {
-    "sans": ["Noto Sans CJK SC", "Source Han Sans SC", "WenQuanYi Micro Hei",
-             "Microsoft YaHei", "PingFang SC", "Heiti SC", "DejaVu Sans"],
-    "serif": ["Noto Serif CJK SC", "Source Han Serif SC", "Songti SC",
-              "SimSun", "DejaVu Serif"],
-    "latin": ["Liberation Sans", "Arial", "Helvetica", "DejaVu Sans"],
-}
-
-_fc_cache: dict = {}
-_font_cache: dict = {}
-_warned: set = set()
-
-
-def _fc_match(family: str) -> str | None:
-    """用 fontconfig 找字体文件；找不到或没装 fc-match 时返回 None。"""
-    if family in _fc_cache:
-        return _fc_cache[family]
-    path = None
-    if shutil.which("fc-match"):
-        try:
-            out = subprocess.run(["fc-match", "-f", "%{file}", family],
-                                 capture_output=True, text=True, timeout=5).stdout.strip()
-            if out and Path(out).exists():
-                path = out
-        except Exception:
-            pass
-    _fc_cache[family] = path
-    return path
-
-
-def _face_index(path: str, family: str) -> int:
-    """在 .ttc 里挑出名字匹配的那一面；不匹配则回退到第 0 面。"""
-    try:
-        for i in range(10):
-            name = ImageFont.truetype(path, 12, index=i).getname()[0]
-            if name == family:
-                return i
-    except Exception:
-        pass
-    return 0
-
-
-def resolve_font(kind: str = "sans", bold: bool = False) -> tuple[str, str]:
-    """返回 (字体文件, 家族名)。顺序：环境变量 → 候选栈 → fc-match 兜底。"""
-    env = os.environ.get("PPTX_FONT_FILE")
-    if env and Path(env).exists():
-        return env, Path(env).stem
-
-    for family in FONT_STACKS.get(kind, FONT_STACKS["sans"]):
-        path = _fc_match(family)
-        if path and path.endswith((".ttc", ".ttf", ".otf")):
-            # fc-match 对粗体只返回常规面时，尝试同目录的 Bold 文件
-            if bold and "Bold" not in path:
-                cand = path.replace("Regular", "Bold")
-                if Path(cand).exists():
-                    path = cand
-            return path, family
-    if "no-font" not in _warned:
-        _warned.add("no-font")
-        print("警告：未找到 CJK 字体，中文将按 fallback 字体度量，结果可能偏小。"
-              "请安装 fonts-noto-cjk 或设置 PPTX_FONT_FILE。", file=sys.stderr)
-    return "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "DejaVu Sans"
-
-
-_REF_PX = 100
-LINE_FACTOR = 1.22  # 单倍行距的保守估计（CJK 字体实际行高约 1.16em）
-
-
-def _measure_font(name: str, bold: bool) -> ImageFont.FreeTypeFont:
-    key = (name, bold, _REF_PX)
-    if key in _font_cache:
-        return _font_cache[key]
-    # 先按名字精确找，找不到再走候选栈
-    for kind in ("sans", "serif", "latin"):
-        for family in FONT_STACKS[kind]:
-            if family == name:
-                path = _fc_match(family)
-                if path:
-                    _font_cache[key] = ImageFont.truetype(path, _REF_PX, index=_face_index(path, family))
-                    return _font_cache[key]
-    path, fam = resolve_font("sans", bold)
-    _font_cache[key] = ImageFont.truetype(path, _REF_PX, index=_face_index(path, fam))
-    return _font_cache[key]
-
-
 # ---------------------------------------------------------------- 文本度量
-
-_CJK_BREAK_AFTER = "，。、；：？！）】》”’%"
-
-
-def _tokens(text: str) -> list[str]:
-    """按 CJK 逐字、拉丁按词切分，避免中文被当成一个不可断的长词。"""
-    out: list[str] = []
-    buf = ""
-    for ch in text:
-        if ch == " ":
-            if buf:
-                out.append(buf)
-                buf = ""
-            out.append(" ")
-        elif ord(ch) > 0x2E80 or ch in _CJK_BREAK_AFTER:
-            if buf:
-                out.append(buf)
-                buf = ""
-            out.append(ch)
-        else:
-            buf += ch
-    if buf:
-        out.append(buf)
-    return out
-
-
-def text_width_in(text: str, size_pt: float, font: str = "Noto Sans CJK SC", bold: bool = False) -> float:
-    """文本宽度（英寸）。含换行时取最宽的一行。"""
-    f = _measure_font(font, bold)
-    return max((f.getlength(line) for line in str(text).split("\n")), default=0) / _REF_PX * size_pt / 72.0
-
-
-def wrap_lines(text: str, width_in: float, size_pt: float,
-               font: str = "Noto Sans CJK SC", bold: bool = False) -> list[str]:
-    """模拟 PowerPoint 的自动换行，返回每行文本。"""
-    if not text:
-        return [""]
-    if "\n" in text:                      # 显式换行：逐行排，不要把换行符喂给字体引擎
-        out: list[str] = []
-        for part in text.split("\n"):
-            out.extend(wrap_lines(part, width_in, size_pt, font, bold))
-        return out
-    limit = width_in * 72.0 / size_pt * _REF_PX
-    f = _measure_font(font, bold)
-    lines: list[str] = []
-    cur = ""
-    for tok in _tokens(text):
-        cand = cur + tok
-        if f.getlength(cand) <= limit or not cur.strip():
-            if f.getlength(cand) > limit and not cur.strip():
-                piece = ""            # 单个超长 token（长英文词 / URL）：按字符硬切
-                for ch in tok:
-                    if f.getlength(piece + ch) > limit and piece:
-                        lines.append(piece)
-                        piece = ch
-                    else:
-                        piece += ch
-                cur = piece
-            else:
-                cur = cand
-        else:
-            lines.append(cur.rstrip())
-            cur = tok.lstrip()
-    lines.append(cur.rstrip())
-    return lines
-
-
-def text_height_in(text: str, width_in: float, size_pt: float,
-                   font: str = "Noto Sans CJK SC", bold: bool = False,
-                   line_spacing: float = 1.0) -> float:
-    n = len(wrap_lines(text, width_in, size_pt, font, bold))
-    return n * size_pt * LINE_FACTOR * line_spacing / 72.0
-
-
-def fit_size(text: str, width_in: float, height_in: float, max_pt: float, min_pt: float = 10,
-             font: str = "Noto Sans CJK SC", bold: bool = False, line_spacing: float = 1.0) -> float:
-    """返回在给定框内不溢出的最大字号（整数 pt）。"""
-    size = int(max_pt)
-    while size > min_pt:
-        if text_height_in(text, width_in, size, font, bold, line_spacing) <= height_in:
-            return size
-        size -= 1
-    return min_pt
+# 度量引擎与全部可调参数（REF_PX / LINE_FACTOR / CJK_BREAK_AFTER）在
+# measure.py。这里重新导出，保持 `dk.text_height_in` 等既有 API 不变。
+from measure import (  # noqa: F401
+    CJK_BREAK_AFTER, FONT_STACKS, LINE_FACTOR, REF_PX,
+    fit_size, resolve_font, text_height_in, text_width_in, wrap_lines,
+)
 
 
 # ---------------------------------------------------------------- 建稿

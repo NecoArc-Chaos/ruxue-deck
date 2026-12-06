@@ -25,7 +25,18 @@ MARGIN = 0.95
 CONTENT_W = W - MARGIN * 2      # 11.433
 CONTENT_TOP = 1.76
 CONTENT_BOTTOM = 6.34      # 内容区下界；LibreOffice 渲染表格行高会略大于计算值，留足余量
-FOOTER_TOP = 6.80          # 页脚基线
+FOOTER_TOP = 6.80          # 页脚基线（qa() 的护栏：正文块越过它即报「压页脚」）
+
+# ---- 纵向节奏：全部允许的纵向锚点，集中在此，别在 builder 里写裸 y 字面量 ----
+# 新增页面类型时：块高一律用 _block_h/_distribute 量出，起点只能从 CONTENT_TOP 往下排、
+# 以 FOOTER_TOP 为上界；需要固定锚点时加到这一节并在 test_layout_characterization 里锁定。
+HEADER_TITLE_Y = 0.50     # 内页标题上沿
+HEADER_KICKER_Y = 0.76    # 右上栏目标签
+HEADER_RULE_Y = 1.56      # 标题下朱砂短线
+FOOTER_Y = 6.86           # 页脚（课题 + 页码）上沿，落在 FOOTER_TOP 之下
+COVER_TOP = 1.62          # 封面信息块起点
+END_TOP = 1.95            # 结尾大字起点
+END_BAR_H = 2.3           # 结尾左侧竖条高度
 
 SIZE = {
     "hero": 64,      # 封面主标题
@@ -105,19 +116,19 @@ def _header(s, title, pal, kicker=None):
     """
     if kicker:
         kick_w = min(4.6, dk.text_width_in(kicker, SIZE["small"], FONT, True) + 0.35)
-        _text(s, kicker, W - MARGIN - kick_w, 0.76, kick_w,
+        _text(s, kicker, W - MARGIN - kick_w, HEADER_KICKER_Y, kick_w,
               _block_h(kicker, kick_w, SIZE["small"], bold=True),
               SIZE["small"], pal, color=pal["accent"], bold=True, align=PP_ALIGN.RIGHT)
         title_w = CONTENT_W - kick_w - 0.35
     else:
         title_w = CONTENT_W
-    _text(s, title, MARGIN, 0.50, title_w, _lh(SIZE["title"]) + 0.10,
+    _text(s, title, MARGIN, HEADER_TITLE_Y, title_w, _lh(SIZE["title"]) + 0.10,
           SIZE["title"], pal, bold=True)
-    _rule(s, pal, MARGIN, 1.56, 1.15, 0.06, pal["accent"])
+    _rule(s, pal, MARGIN, HEADER_RULE_Y, 1.15, 0.06, pal["accent"])
 
 
 def _footer(s, pal, page, total, label=""):
-    y, h = 6.86, _lh(SIZE["small"]) + 0.08
+    y, h = FOOTER_Y, _lh(SIZE["small"]) + 0.08
     if label:
         _text(s, label, MARGIN, y, 8.0, h, SIZE["small"], pal, color=pal["muted"])
     _text(s, f"{page} / {total}", W - MARGIN - 1.6, y, 1.6, h, SIZE["small"],
@@ -129,7 +140,7 @@ def _footer(s, pal, page, total, label=""):
 def slide_cover(prs, d, pal, ctx):
     s = dk.add_slide(prs)
     _bg(s, pal)
-    top = 1.62
+    top = COVER_TOP
     y = top + 0.62
     y += _lh(SIZE["hero"]) + 0.30                       # 主标题占位
     if d.get("subtitle"):
@@ -588,8 +599,8 @@ def slide_ask(prs, d, pal, ctx):
 def slide_end(prs, d, pal, ctx):
     s = dk.add_slide(prs)
     _bg(s, pal)
-    top = 1.95
-    dk.add_bar(s, MARGIN, top, 0.14, 2.3, pal["accent"])
+    top = END_TOP
+    dk.add_bar(s, MARGIN, top, 0.14, END_BAR_H, pal["accent"])
     _text(s, d.get("title", "谢谢"), MARGIN + 0.5, top - 0.05, CONTENT_W - 0.7,
           _lh(SIZE["hero"]) + 0.12, SIZE["hero"], pal, bold=True)
     y = top + _lh(SIZE["hero"]) + 0.30

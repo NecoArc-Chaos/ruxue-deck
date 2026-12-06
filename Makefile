@@ -11,8 +11,8 @@ help:
 	@echo "make pack     缩略图 + 逐页图压缩包（Release 的两个附件）"
 	@echo "make release  打包后推到 GitHub Release（滚动 tag: $(TAG)）"
 	@echo "make test     回归测试"
-	@echo "make doctor   环境体检"
-	@echo "make all      测试 + 构建 + 出图"
+	@echo "make doctor   环境体检（字体/渲染工具/端到端出图）"
+	@echo "make all      体检 + 测试 + 构建 + 出图"
 	@echo ""
 	@echo "换课文：make preview DECK=content/chibi.json"
 
@@ -38,7 +38,7 @@ pack: sheet
 release: pack
 	@./bin/publish-preview --tag $(TAG) --notes out/release-notes.md
 
-all: test preview
+all: doctor test preview
 
 clean:
 	@rm -rf out __pycache__ tests/__pycache__

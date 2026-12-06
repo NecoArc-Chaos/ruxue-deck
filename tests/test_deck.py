@@ -207,12 +207,15 @@ class BuildTest(unittest.TestCase):
                                  if sh.has_text_frame)
             self.assertIn("5 / 5", last_text)
 
-    def test_max_chars_flag_relaxes_density_check(self):
-        # 短稿页少、单页可放宽字数；字号下限不受影响
+    def test_max_chars_flag_is_wired(self):
+        # 上限收紧到 10 字必然报「文字过密」；放宽到 9999 则应通过，说明 --max-chars 确实接线
         with tempfile.TemporaryDirectory() as tmp:
-            rc = build.main(["content/ruxue-5p.json", "--max-chars", "400",
-                             "--out", tmp, "--name", "dense"])
-            self.assertEqual(rc, 0)
+            tight = build.main(["content/ruxue.json", "--max-chars", "10",
+                                "--out", tmp, "--name", "tight"])
+            self.assertEqual(tight, 1)
+            loose = build.main(["content/ruxue.json", "--max-chars", "9999",
+                                "--out", tmp, "--name", "loose"])
+            self.assertEqual(loose, 0)
 
     def test_pages_out_of_range_errors(self):
         with tempfile.TemporaryDirectory() as tmp:

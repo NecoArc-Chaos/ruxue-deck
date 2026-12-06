@@ -41,10 +41,6 @@ jobs:
         run: ./bin/ppt-doctor
       - name: 构建成品
         run: python build.py content/ruxue.json --render
-      - name: 5 页 3.5 分钟版
-        run: python build.py content/ruxue-5p.json --name ruxue-5p --max-chars 260 --out out/5p --render
-      - name: 6 分钟快闪版
-        run: python build.py content/ruxue.json --pages 1,2,4,5,8,9,10 --name ruxue-6min
       - uses: actions/upload-artifact@v4
         with:
           name: preview
@@ -67,17 +63,11 @@ jobs:
         with:
           name: preview
           path: out
-      - name: 缩略总览 + 预览长图 + 逐页图打包（10 页详版）
+      - name: 出预览长图
+        run: python bin/preview-sheet out/preview /dev/null --long-only --long out/ruxue-long.png
+      - name: 生成发布说明（内嵌长图）
         run: |
-          python bin/preview-sheet out/preview out/preview-sheet.png \
-            --zip out/preview-pages.zip --long out/ruxue-long.png
-      - name: 缩略总览 + 预览长图 + 逐页图打包（5 页版）
-        run: |
-          python bin/preview-sheet out/5p/preview out/5p/ruxue-5p-sheet.png --cols 2 --width 760 \
-            --zip out/5p/ruxue-5p-pages.zip --long out/5p/ruxue-5p-long.png
-      - name: 生成发布说明（内嵌预览长图）
-        run: |
-          python bin/release-notes out/*.report.json out/5p/*.report.json \
+          python bin/release-notes out/*.report.json \
             --repo "$GITHUB_REPOSITORY" --tag preview > out/release-notes.md
       - name: 发布预览版
         env:

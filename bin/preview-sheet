@@ -39,6 +39,15 @@ def make_long(files, out, width: int = 1400) -> None:
     print(f"{out} 长图（{len(files)} 页，{canvas.width}×{canvas.height}）")
 
 
+def _zip(files, out) -> None:
+    zp = Path(out)
+    zp.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED) as z:
+        for f in files:
+            z.write(f, f"{f.parent.name}/{f.name}")
+    print(f"{zp}（{len(files)} 张，{zp.stat().st_size / 1024 / 1024:.1f} MB）")
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="逐页 PNG → 一张缩略总览")
     ap.add_argument("preview", help="逐页图目录（slide-*.png）")
@@ -47,6 +56,8 @@ def main(argv=None) -> int:
     ap.add_argument("--width", type=int, default=620, help="每格宽（像素），默认 620")
     ap.add_argument("--zip", dest="zip_path", help="同时把逐页图打包成这个 zip")
     ap.add_argument("--long", dest="long_path", help="同时输出一张纵向长图（各页竖排）")
+    ap.add_argument("--long-only", action="store_true",
+                    help="只出长图，不拼缩略图（out 参数仍要占位）")
     ap.add_argument("--long-width", type=int, default=1400,
                     help="长图宽度（像素），默认 1400；手机上放得开又不糊")
     args = ap.parse_args(argv)
@@ -56,6 +67,15 @@ def main(argv=None) -> int:
     if not files:
         print(f"{args.preview} 里没有 slide-*.png", file=sys.stderr)
         return 1
+
+    if args.long_only:
+        if not args.long_path:
+            print("--long-only 需要同时给 --long <路径>", file=sys.stderr)
+            return 2
+        make_long(files, args.long_path, args.long_width)
+        if args.zip_path:
+            _zip(files, args.zip_path)
+        return 0
 
     first = Image.open(files[0])
     ratio = first.height / first.width
@@ -81,12 +101,7 @@ def main(argv=None) -> int:
         make_long(files, args.long_path, args.long_width)
 
     if args.zip_path:
-        zp = Path(args.zip_path)
-        zp.parent.mkdir(parents=True, exist_ok=True)
-        with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED) as z:
-            for f in files:
-                z.write(f, f"{Path(args.preview).name}/{f.name}")
-        print(f"{zp}（{len(files)} 张，{zp.stat().st_size / 1024 / 1024:.1f} MB）")
+        _zip(files, args.zip_path)
     return 0
 
 

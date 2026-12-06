@@ -20,13 +20,11 @@ OUT="$ROOT/out"
 command -v gh >/dev/null || { echo "需要 gh（GitHub CLI）" >&2; exit 1; }
 [ -d "$OUT" ] || { echo "$OUT 不存在，先跑 build.py --render" >&2; exit 1; }
 
-# 资产：成品 + PDF + 缩略总览 + 预览长图 + 逐页图压缩包
-# 用 find 收 maxdepth 2，这样 out/5p/ 子目录里的 5 页版成品也能一起发出去。
+# 只发两样：成品 pptx + 一张预览长图。
 assets=()
-while IFS= read -r f; do assets+=("$f"); done < <(
-  find "$OUT" -maxdepth 2 -type f ! -name '_measure_probe*' \
-       \( -name '*.pptx' -o -name '*.pdf' -o -name '*sheet*.png' \
-          -o -name '*long*.png' -o -name '*pages.zip' \) | sort)
+for f in "$OUT"/*.pptx "$OUT"/*-long.png; do
+  [ -f "$f" ] && assets+=("$f")
+done
 [ ${#assets[@]} -gt 0 ] || { echo "$OUT 里没有可发布的文件" >&2; exit 1; }
 
 repo_args=(); [ -n "$REPO" ] && repo_args=(--repo "$REPO")

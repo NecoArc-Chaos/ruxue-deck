@@ -50,6 +50,10 @@ python build.py content/ruxue.json --render
 | `ruxue-long.png` | **预览长图**（10 页竖排），手机上滑一遍就是全套 |
 | `preview-sheet.png` | 10 页缩略总览，一张图看完整套版式 |
 | `preview-pages.zip` | 逐页 PNG，手机上也能翻 |
+| `ruxue-5p.pptx` / `.pdf` | **5 页 3.5 分钟版**成品 |
+| `ruxue-5p-long.png` | 5 页版预览长图 |
+| `ruxue-5p-sheet.png`、`ruxue-5p-pages.zip` | 5 页版缩略图与逐页包 |
+| `ruxue-6min.pptx` | 7 页快闪版 |
 
 同一个 tag `preview` 每次覆盖，链接恒定——分享时只贴这一个地址，不用每次换。
 Release 说明由 `out/*.report.json` 自动生成，列出页数、单页字数、每页版式与标题，

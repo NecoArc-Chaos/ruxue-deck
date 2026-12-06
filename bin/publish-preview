@@ -23,7 +23,9 @@ command -v gh >/dev/null || { echo "需要 gh（GitHub CLI）" >&2; exit 1; }
 # 只发两样：成品 pptx + 一张预览长图。
 assets=()
 for f in "$OUT"/*.pptx "$OUT"/*-long.png; do
-  [ -f "$f" ] && assets+=("$f")
+  [ -f "$f" ] || continue
+  case "$(basename "$f")" in _*) continue ;; esac   # 跳过 _measure_probe 之类的中间产物
+  assets+=("$f")
 done
 [ ${#assets[@]} -gt 0 ] || { echo "$OUT 里没有可发布的文件" >&2; exit 1; }
 
@@ -39,7 +41,11 @@ sha="${sha:0:7}"
 if gh release view "$TAG" "${repo_args[@]}" >/dev/null 2>&1; then
   echo "更新已有 release：$TAG"
   gh release edit "$TAG" "${repo_args[@]}" --title "$TITLE" "${notes_args[@]}"
-  gh release upload "$TAG" "${repo_args[@]}" "${assets[@]}" --clobber
+  # 先删同名资产再上传：--clobber 同名时偶发 HTTP 422，逐个删最稳
+  for f in "${assets[@]}"; do
+    gh release delete-asset "$TAG" "$(basename "$f")" "${repo_args[@]}" --yes >/dev/null 2>&1 || true
+  done
+  gh release upload "$TAG" "${repo_args[@]}" "${assets[@]}"
 else
   echo "新建 release：$TAG"
   gh release create "$TAG" "${repo_args[@]}" --title "$TITLE" --prerelease \
